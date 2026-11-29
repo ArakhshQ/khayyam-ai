@@ -154,6 +154,12 @@
     c = document.createElement('canvas');
     c.width = Math.ceil((maxX - minX + 2 * pad) * S); c.height = Math.ceil((maxY - minY + 2 * pad) * S);
     x = c.getContext('2d');
+    if (it.bg) {                               // a label tag: white paper behind the words, so they read on top of a picture
+      x.fillStyle = it.bg; x.globalAlpha = .92;
+      var rr = Math.min(c.width, c.height) * .22;
+      x.beginPath(); x.moveTo(rr, 0); x.arcTo(c.width, 0, c.width, c.height, rr); x.arcTo(c.width, c.height, 0, c.height, rr); x.arcTo(0, c.height, 0, 0, rr); x.arcTo(0, 0, c.width, 0, rr); x.closePath(); x.fill();
+      x.globalAlpha = 1;
+    }
     var pat = this.pattern(x, it.color, true);
     x.fillStyle = pat; x.strokeStyle = pat;
     var fam = KB.own(KB.FAM, it.fam) ? KB.FAM[it.fam] : KB.FAM.body;

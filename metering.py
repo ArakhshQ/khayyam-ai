@@ -600,9 +600,13 @@ TTS_PER_MIN = .015
 # USD per minute connected. A GUESS until the real numbers in the admin page say otherwise.
 # Deliberately HIGH: a session that never reports must not look cheap (about the cost of a 10-20 minute class with no cache).
 FALLBACK_USD_PER_MIN = {'gpt-realtime-2.1': .60, 'gpt-realtime-2.1-mini': .20}
-# The least a minute of a live session can honestly cost. A report below this (a broken or tampering browser)
-# is raised to it, using the SERVER's own clock for the session length.
-FLOOR_USD_PER_MIN = {'gpt-realtime-2.1': .06, 'gpt-realtime-2.1-mini': .02}
+# The least a live session can honestly cost, so a broken or tampering browser cannot report less. It is made of
+#  - each reply the teacher gave (a reply re-reads the whole conversation: it can never be cheaper than this), and
+#  - a small amount per connected minute (the SERVER's clock), for sessions that report nothing at all.
+# A silent, open session costs OpenAI nothing, so an idle minute is floored very low: a student who leaves a class open
+# must not lose their allowance (Nov 29: a silent 40-minute class was floored to $2.40 while it really cost $0.06).
+FLOOR_USD_PER_REPLY = {'gpt-realtime-2.1': .004, 'gpt-realtime-2.1-mini': .001}
+FLOOR_USD_PER_MIN = {'gpt-realtime-2.1': .003, 'gpt-realtime-2.1-mini': .001}
 
 USAGE_FIELDS = ('in_text', 'in_audio', 'in_image', 'cin_text', 'cin_audio', 'cin_image', 'out_text', 'out_audio', 'responses')
 
@@ -636,9 +640,10 @@ def fallback_live_micro(model, seconds):
     return int(round(max(0, seconds) / 60.0 * per_min * 1e6))
 
 
-def floor_live_micro(model, seconds):
-    per_min = float(os.getenv('VOICE_FLOOR_USD_PER_MIN', FLOOR_USD_PER_MIN.get(model, .06)))
-    return int(round(max(0, seconds) / 60.0 * per_min * 1e6))
+def floor_live_micro(model, seconds, replies=0):
+    per_min = float(os.getenv('VOICE_FLOOR_USD_PER_MIN', FLOOR_USD_PER_MIN.get(model, .003)))
+    per_reply = float(os.getenv('VOICE_FLOOR_USD_PER_REPLY', FLOOR_USD_PER_REPLY.get(model, .004)))
+    return int(round((max(0, seconds) / 60.0 * per_min + max(0, int(replies or 0)) * per_reply) * 1e6))
 
 
 def ensure_voice_usage_storage(db):
@@ -695,7 +700,7 @@ def record_voice_usage(db, sid, uid, day, kind, model, usage=None, seconds=0, ta
             tr = os.getenv('REALTIME_TRANSCRIBE_MODEL', 'gpt-live-transcribe')
             micro = realtime_cost_micro(model, merged) + transcribe_cost_micro(tr, talk)
             if kind == 'live':
-                micro = max(micro, floor_live_micro(model, secs))
+                micro = max(micro, floor_live_micro(model, secs, merged.get('responses', 0)))
     p = dict(merged); p.update(sid=sid, uid=uid, day=day, kind=kind, mode=mode, model=model, est=1 if estimated else 0,
                                secs=secs, talk=talk, micro=int(micro), now=now)
     if row:
@@ -714,10 +719,10 @@ def record_voice_usage(db, sid, uid, day, kind, model, usage=None, seconds=0, ta
 def settle_live_floor(db, sid, uid, day, model, seconds, mode=None):
     """The session is over (finished or found abandoned) after `seconds` by the server's clock: make sure what is
     recorded is at least the floor, and fill in a conservative estimate if nothing was ever reported."""
-    row = db.session.execute(text('SELECT micro, estimated FROM voice_usage WHERE session_id=:s'), {'s': sid}).first()
+    row = db.session.execute(text('SELECT micro, estimated, responses FROM voice_usage WHERE session_id=:s'), {'s': sid}).first()
     if not row:
         return record_voice_usage(db, sid, uid, day, 'live', model, seconds=seconds, mode=mode, estimated=True)
-    floor = floor_live_micro(model, seconds)
+    floor = floor_live_micro(model, seconds, row[2] or 0)
     if int(row[0] or 0) < floor:
         db.session.execute(text('UPDATE voice_usage SET micro=:m, seconds=CASE WHEN seconds<:s THEN :s ELSE seconds END, updated_at=:n WHERE session_id=:i'),
                            {'m': floor, 's': int(seconds), 'n': utc_now(), 'i': sid})

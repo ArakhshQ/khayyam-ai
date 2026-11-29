@@ -118,6 +118,7 @@
     flush(s);
   }
   function onEvent(s, d) {
+    if (d.type === 'input_audio_buffer.speech_started' || d.type === 'response.created' || d.type === 'response.done') s.lastAct = Date.now();
     if (d.type === 'input_audio_buffer.speech_started') note('در حال شنیدن...');
     if (d.type === 'conversation.item.input_audio_transcription.completed') {
       complete(s, 'user', d.item_id || 'u' + (++s.seq), d.transcript);
@@ -179,8 +180,16 @@
       s.deadline = Number(session.allowance_deadline || 0) * 1000;
       s.warningSeconds = Number(session.warning_seconds || 120);
       s.warned = false;
+      s.lastAct = Date.now();
       s.quotaInterval = setInterval(() => {
-        if (s.closed || !s.deadline) return;
+        if (s.closed) return;
+        // nobody has spoken for a few minutes (the student left it on): close it so it cannot use the allowance
+        if (Date.now() - (s.lastAct || Date.now()) > (window.VOICE_IDLE_MS || 3 * 60000)) {
+          note('چند دقیقه کسی صحبت نکرد، پس گفتگوی صوتی را بستم تا سهمیهٔ شما مصرف نشود.', true);
+          stop(s);
+          return;
+        }
+        if (!s.deadline) return;
         const left = Math.max(0, Math.ceil((s.deadline - Date.now()) / 1000));
         if (!s.warned && left <= s.warningSeconds && left > 0) {
           s.warned = true;

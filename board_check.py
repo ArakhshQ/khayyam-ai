@@ -21,7 +21,7 @@ ICONS = ('apple', 'book', 'sun', 'moon', 'star', 'tree', 'house', 'car', 'ball',
 ZONES = ('title', 'main', 'a', 'b', 'left', 'right', 'first', 'second', 'bottom', 'full', 'center')
 SIZES = ('xl', 'l', 'm', 's', 'xs')
 ANIM_KINDS = ('move', 'fall', 'swing', 'orbit', 'wave', 'grow', 'fill', 'count', 'spin')
-MARK_STYLES = ('underline', 'box', 'circle', 'tick', 'cross', 'arrow', 'highlight')
+MARK_STYLES = ('underline', 'box', 'circle', 'tick', 'cross', 'arrow', 'highlight', 'label')     # label: a part's name beside the picture with a line to it
 
 MAX_SAY = 520
 MAX_OPS = 12
@@ -46,8 +46,8 @@ KEYS = {
     'graph': ('fn', 'xmin', 'xmax', 'ymin', 'ymax', 'grid', 'points'),
     'table': ('rows', 'header'),
     'dots': ('n', 'cols'),
-    'mark': ('target', 'style', 'region', 'spot', 'area', 'image'),
-    'point': ('target', 'region', 'spot', 'area', 'label', 'image'),
+    'mark': ('target', 'style', 'region', 'part', 'spot', 'area', 'image', 'label'),
+    'point': ('target', 'region', 'part', 'spot', 'area', 'label', 'image'),
     'image': ('image', 'crop'),
     'erase': ('target',),
     'yourturn': ('label',),
@@ -471,18 +471,26 @@ def _clean_op(raw, mapping, known):
             rb = None
             if isinstance(g('region'), str):
                 rb = (info.get('regions') or {}).get(g('region'))
+            if not rb and isinstance(g('part'), str):                  # a named part ("nucleus") located on the picture
+                rb = (info.get('parts') or {}).get(g('part').strip().lower())
             if not rb and g('area') is not None:
                 rb = _pic_box(g('area'))
             if not rb and g('spot') is not None:
                 rb = _spot_box(g('spot'))
             if rb:
                 out['rbox'] = list(rb)
-            elif g('region') is not None or g('area') is not None or g('spot') is not None:
+            elif g('region') is not None or g('area') is not None or g('spot') is not None or g('part') is not None:
                 return None                    # it named a part of the picture that does not exist: better nothing than a wrong circle
         if op == 'point' and _str(g('label'), 40):
             out['label'] = _str(g('label'), 40)
         if op == 'mark':
             out['style'] = g('style') if g('style') in MARK_STYLES else 'underline'
+            if out['style'] == 'label':
+                lab = _str(g('label') or g('t'), 30)
+                if not lab or 'rbox' not in out:      # a name needs a part of a picture to sit beside
+                    out['style'] = 'circle' if 'rbox' in out else 'underline'
+                else:
+                    out['label'] = lab
     elif op == 'yourturn':
         out['label'] = _str(g('label'), 60)
         if 'id' not in out:

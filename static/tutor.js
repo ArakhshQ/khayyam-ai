@@ -246,6 +246,10 @@
     return board;
   }
   function stepCount() { return board && board.model ? board.model.scenes.length : 0; }
+  // anything taught on the board yet? (a live board may hold an empty scene waiting for the teacher)
+  function boardHasContent() {
+    return !!(board && board.model && board.model.scenes.some(function (sc) { return (sc.acts || []).some(function (a) { return a.type !== 'erase'; }); }));
+  }
   function buildScrub() {
     var box = $('scrub'); if (!board || !board.model) return;
     var n = stepCount();
@@ -664,6 +668,13 @@
     if (!text || busy) return;
     if (text.length > 600) { toast('پیام خیلی طولانی است (حداکثر ۶۰۰ حرف).'); return; }
     if (!cls) { startClass(text); return; }
+    if (!live && !closing && cls.id && !boardHasContent()) {
+      // an empty class (the voice never started teaching, or it ran out first): this message starts the written class
+      var empty = cls.id; cls = null;
+      api('/api/class/' + empty, null, 'DELETE').then(function () { loadSaved(); });
+      startClass(text, voiceOut);
+      return;
+    }
     if (live) {
       addMessage('user', text); input.value = ''; input.style.height = 'auto';
       if (!live.sendText(text)) toast('هنوز به استاد وصل نیستید.');
@@ -797,6 +808,7 @@
         else if (Stat.has('net')) Stat.ok('net', 'اتصال برگشت ✓', 2000); else Stat.clear('net');
       },
       onEnd: function () { if (live && !closing) finishLive(); },
+      onIdle: function () { if (live && !closing) { idleEnded = true; finishLive(); } },
       onContinueSoon: function () { Stat.busy('cont', 'ادامه در صنف تازه، از همین‌جا…', 0, 60000); },
       onQuota: function (kind, minutes) {
         if (kind === 'warn') Stat.warn('quota', 'از سهمیهٔ گفتگوی صوتی حدود ' + faNum(minutes) + ' دقیقه باقی مانده است.', 9000);
@@ -1096,10 +1108,13 @@
       });
     })();
   }
+  var idleEnded = false;                     // the voice was closed because nobody spoke for a few minutes
   function finishLive() {
     if (!live || !cls || closing) return;
     if (live.continueNew) { continueLive(); return; }
     closing = true;
+    var idle = idleEnded; idleEnded = false;
+    var IDLE_T = 'چند دقیقه کسی صحبت نکرد، پس صدا را بستم تا سهمیهٔ شما بیهوده مصرف نشود.';
     var id = cls.id, nx = live.nextClass || null, tr = live.stop(); live = null; resetStu(); afterLive = [];
     Stat.clear('think'); Stat.clear('wait'); Stat.busy('save', 'صنف ذخیره می‌شود…', 0, 90000);
     hideQuiz();
@@ -1111,10 +1126,11 @@
       Stat.ok('save', 'صنف ذخیره شد ✓', 2600);
       if (pendingVoice && cls && !d.deleted) { pendingVoice = false; setTimeout(resumeVoiceNow, 300); }
       pendingVoice = false;
-      if (d.deleted) { addMessage('ai', 'هر وقت خواستید دوباره بیایید و بگویید چه می‌خواهید بیاموزید.', linkRow('شروع تازه', function () { newClass(); })); cls = null; loadSaved(); return; }
+      if (d.deleted) { addMessage('ai', (idle ? IDLE_T + ' ' : '') + 'هر وقت خواستید دوباره بیایید و بگویید چه می‌خواهید بیاموزید.', linkRow('شروع تازه', function () { newClass(); })); cls = null; loadSaved(); return; }
       if (cls) cls.status = 'paused';
       var links = nx ? linkRow('ادامه با صنف تازه: ' + nx.title, function () { startLiveClass(nx.request); }) : linkRow('صنف تازه', function () { newClass(); });
-      addMessage('ai', 'صنف ذخیره شد. هر وقت خواستید از همین‌جا ادامه می‌دهیم.' + (d.summary ? '\n\n' + d.summary : ''), links);
+      if (idle) links = linkRow('ادامهٔ صنف', function (a) { a.parentNode.remove(); resumeVoiceNow(); });
+      addMessage('ai', (idle ? IDLE_T + ' ' : '') + 'صنف ذخیره شد. هر وقت خواستید از همین‌جا ادامه می‌دهیم.' + (d.summary && !idle ? '\n\n' + d.summary : ''), links);
       loadSaved();
     }).catch(function () { untyping(); closing = false; pendingVoice = false; setWaiting(false); Stat.fail('save', 'ذخیرهٔ صنف ممکن نشد.'); });
   }

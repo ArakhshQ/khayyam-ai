@@ -50,7 +50,27 @@
     return f;
   })();
 
-  P.send = function (m) { if (this.dc && this.dc.readyState === 'open') this.dc.send(JSON.stringify(m)); };
+  P.send = function (m) {
+    if (m && m.type === 'conversation.item.create' && m.item && m.item.role === 'user') {     // the student did something (typed, drew, answered a quiz)
+      var c0 = m.item.content && m.item.content[0], t0 = c0 && c0.text || '';
+      if (!/^\[(وضعیت صنف|صنف)/.test(t0)) this.lastAct = Date.now();                          // (the page's own notes do not count)
+    }
+    if (this.dc && this.dc.readyState === 'open') this.dc.send(JSON.stringify(m));
+  };
+  /* A class nobody talks in is closed after a few minutes (the student left, or forgot it open), so it cannot eat the voice
+     allowance. Talking, typing, drawing, answering a quiz or the teacher speaking all count as activity. */
+  var IDLE_MS = 3 * 60000;
+  P.idleCheck = function () {
+    if (this.idled || this.ending || !this.active) return;
+    var now = Date.now(), D = this._dir;
+    if (this.responding || this.spEnd > now) this.lastAct = now;
+    var last = this.lastAct || this.startedAt || now, lim = (global.TUTOR_IDLE_MS || IDLE_MS) * (D && D.quizBusy ? 3 : 1);
+    if (now - last > lim) {
+      this.idled = true;
+      this.log('idle', Math.round((now - last) / 1000) + ' s without anyone speaking: closing the voice');
+      if (this.o.onIdle) this.o.onIdle();
+    }
+  };
 
   P.start = function () {
     var self = this, o = this.o;
@@ -231,6 +251,7 @@
       var ran = Date.now() - this.startedAt, k = this.breaksSent || 0, planned = this._dir && this._dir.outline && this._dir.outline.length > 1;
       if (!planned && k < BREAKS.length && ran >= BREAKS[k]) { this.breaksSent = k + 1; this.breakNote(Math.round(BREAKS[k] / 60000)); }
       this.splitTick();
+      this.idleCheck();
     }
     this.watchdog();
     if (!this.deadline) return;
@@ -304,6 +325,7 @@
       this.noteUsage(e.response && e.response.usage);
       this.afterResponse(cur, e.response);
     } else if (t === 'input_audio_buffer.speech_started') {
+      this.lastAct = Date.now();
       this.userSpeaking = true; this.talkAt = Date.now();
       if (this.holdT) { clearTimeout(this.holdT); this.holdT = 0; this.log('hold', 'student goes on: answer the whole sentence'); }
       if (this.manual) { this.sp0 = Date.now(); this.o.onState('listening'); return; }      // maybe only noise: the tutor keeps going until it is clear this is the student
@@ -716,7 +738,7 @@
       }).catch(function () { return { call_id: it.call_id, output: { ok: false, error: 'search failed, teach without it' } }; });
     }
     if (it.name === 'make_picture') {
-      return post('/api/class/' + id + '/make_picture', { prompt: args.prompt, topic: args.topic, aspect_ratio: args.aspect_ratio, fresh: args.fresh === true }).then(function (d) {
+      return post('/api/class/' + id + '/make_picture', { prompt: args.prompt, topic: args.topic, aspect_ratio: args.aspect_ratio, parts: Array.isArray(args.parts) ? args.parts.slice(0, 10) : undefined, fresh: args.fresh === true }).then(function (d) {
         delete d.__status; delete d.item; return { call_id: it.call_id, output: d };
       }).catch(function () { return { call_id: it.call_id, output: { ok: false, error: 'could not make the picture, draw it on the board instead' } }; });
     }

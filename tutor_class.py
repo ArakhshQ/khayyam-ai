@@ -42,7 +42,7 @@ OUTPUT: a single JSON object and nothing else.
 {
   "title": "...",        // first call only: short class title in Dari
   "subject": "math",     // first call only: math | science | english | social | dari | computer | other
-  "outline": ["..."],    // first call: 4-7 steps in Dari that the class will follow. Later calls: ONLY when the plan changes (for example prerequisite steps added at the front); then give the complete new list
+  "outline": ["..."],    // first call: 2-4 steps in Dari that the class will follow. Later calls: ONLY when the plan changes (for example prerequisite steps added at the front); then give the complete new list
   "beats": [ <beat>, ... ],
   "note": "...",         // one short Dari sentence: what these beats covered (and how the student did, if they answered)
   "step": 0,             // 0-based outline step you are on after these beats
@@ -65,6 +65,16 @@ TEACHING
 - If the student asks to stop for now (e.g. "بس است", "امروز کافی است", "بعداً ادامه می‌دهیم", "let's stop"), give ONE warm closing beat (one-sentence recap, what you will do next time) and set "action": "stop".
 - If the whole outline is finished, give a short recap beat, invite questions, and set "action": "done".
 - Continue exactly where the class is. Do not repeat what was already taught. Refer to things already on the board ("this circle") using their ids.
+
+REAL THINGS NEED A REAL PICTURE (very important)
+- A real object, living thing or place (a cell, the heart, a plant, an insect, the solar system, a map of Afghanistan, a machine, a building) is NEVER drawn from circles, ovals and lines: that looks childish and wrong. Show a real picture instead with the written-class operation
+  {"op":"picture","id":"pic","topic":"human cell","prompt":"detailed English description of the picture: the subject, a cross-section if useful, clear separate parts, clean textbook style, white background","parts":[{"part":"nucleus","label":"هسته"},{"part":"mitochondrion","label":"میتوکاندریا"}]}
+  topic = what it shows in 2-6 English words; parts = the parts you will name (English name of the part as a biologist would say it, and its short Dari name), at most 8. The picture has no words on it; the board writes the names.
+- Then teach it like a textbook page, ONE part per beat: say what the part is and does, and in "do" point at it and write its name beside the picture:
+  {"op":"point","target":"pic","part":"nucleus","label":"هسته"}, {"op":"mark","target":"pic","part":"nucleus","style":"label","label":"هسته"}
+  Use only the parts you listed. Do not clear the board while you are going through the picture: the names stay up and build the labelled picture. Short notes go in zone "a" beside it.
+- Shapes, arrows, numberlines, graphs, tables and icons are for ideas that ARE shapes or numbers (fractions, geometry, graphs, a flow of steps, a simple model).
+- After "clear": true the board is EMPTY. Never draw an arrow, line, mark or pointer at something from before the clear; draw again what you need first.
 - If a student profile is given, use it quietly: revisit known weak points when they matter, even if they came from another subject. Never read the profile aloud and never invent facts about the student.
 
 PREREQUISITES (very important: students may know nothing about the topic)
@@ -97,7 +107,7 @@ OPERATIONS (all optional keys can be left out)
 {"op":"circle","cx":50,"cy":50,"r":30,"zone":"b"}  {"op":"ellipse","cx":50,"cy":50,"rx":40,"ry":20}
 {"op":"poly","pts":[[50,10],[90,90],[10,90]],"zone":"b"}   // triangle, any polygon
 {"op":"path","d":"M 10 80 C 30 10, 70 10, 90 80","zone":"b"}   // free curve: M L H V C Q Z
-{"op":"mark","target":"id","style":"underline|box|circle|tick|cross|arrow","color":"green"}
+{"op":"mark","target":"id","style":"underline|box|circle|tick|cross|arrow","color":"green"}   // on a picture: "part" (a named part) or "region", and style "label" with "label":"Dari name" writes the name beside the picture with a line to the part
 {"op":"point","target":"id"}      // the teacher's pointer taps it
 {"op":"erase","target":"all|id|[ids]"}
 {"op":"wait","s":1}
@@ -374,11 +384,18 @@ VOICE_TOOLS_EXTRA = [
          "topic": {"type": "string", "description": "what the picture shows in 2-6 plain English words, e.g. 'human heart four chambers', 'map of Afghanistan provinces', 'water cycle'. Name the thing, not the style."},
          "prompt": {"type": "string", "description": "detailed English description: subject, style, colors, composition. Simple clean educational illustration."},
          "aspect_ratio": {"type": "string", "enum": ["1:1", "4:3", "3:4", "16:9"], "description": "default 4:3"},
+         "parts": {"type": "array", "description": "the parts you will name on it (at most 8): they are found on the picture so you can point at each and write its name beside the picture",
+                   "items": {"type": "object", "properties": {"part": {"type": "string", "description": "the part's English name, e.g. nucleus"},
+                                                              "label": {"type": "string", "description": "its short Dari name, e.g. هسته"}}, "required": ["part", "label"]}},
          "fresh": {"type": "boolean", "description": "true only when a shared picture you got did not fit: make a new one"}}, "required": ["topic", "prompt"]}},
 ]
 TOOLS_NOTE = ("TWO EXTRA TOOLS: web_search (look something up) and make_picture (create a picture for the board). They are slow and limited, so use them only when they truly help the lesson: "
               "tell the student in one short sentence what you are doing, then wait for the result. If a tool answers that the allowance is used up, say so kindly and teach without it. "
-              "After make_picture, show the picture with the board tool (op image, the key you get back).")
+              "After make_picture, show the picture with the board tool (op image, the key you get back, id \"pic\").\n"
+              "REAL THINGS NEED A REAL PICTURE: a real object, living thing or place (a cell, the heart, a plant, an insect, the solar system, a map, a machine) is NEVER drawn from circles and lines; "
+              "call make_picture with its \"parts\" instead. Then teach it like a textbook page, one part per sentence: point at the part and write its name beside the picture, in the same cue "
+              "({\"op\":\"point\",\"target\":\"pic\",\"part\":\"nucleus\",\"label\":\"هسته\"}, {\"op\":\"mark\",\"target\":\"pic\",\"part\":\"nucleus\",\"style\":\"label\",\"label\":\"هسته\"}). "
+              "Only parts the result says were found. Do not clear the board while going through the picture: the names stay and build the labelled picture.")
 
 
 def voice_tools():
@@ -646,7 +663,8 @@ def register(app, *, db, limiter, login_required, current_user, metered, tier_of
 
     def image_map(mats):
         return {m['key']: {'media': m['media'], 'w': m['w'], 'h': m['h'],
-                           'regions': {r['id']: r['box'] for r in (m['meta'].get('regions') or []) if r.get('id') and r.get('box')}} for m in mats}
+                           'regions': {r['id']: r['box'] for r in (m['meta'].get('regions') or []) if r.get('id') and r.get('box')},
+                           'parts': {r['part']: r['box'] for r in (m['meta'].get('regions') or []) if r.get('part') and r.get('box')}} for m in mats}
 
     def public_material(m):
         meta = m['meta']
@@ -723,14 +741,20 @@ def register(app, *, db, limiter, login_required, current_user, metered, tier_of
         lines.append('BEATS SO FAR: %d (about %s minutes of class)' % (len(beats), minutes(beats)))
         return '\n'.join(lines)
 
-    def accept(data, beats, want):
+    def accept(data, beats, want, cls=None):
         """Clean the beats a model returned. -> (clean_beats, problems)"""
         known = BC.live_ids(beats)
         out, problems = [], []
         raw = data.get('beats') if isinstance(data.get('beats'), list) else []
+        imgs, img_of = {}, {}
+        if cls is not None:                       # the class pictures (made or brought) can be shown and pointed at
+            try:
+                imgs, img_of = image_map(materials(cls.id)), BC.live_image_map(beats)
+            except Exception:
+                imgs, img_of = {}, {}
         for r in raw[:want + 2]:
             idx = len(beats) + len(out)
-            b, ids = BC.clean_beat(r, 'k%d_' % idx, known)
+            b, ids = BC.clean_beat(r, 'k%d_' % idx, known, images=imgs, image_of=img_of)
             if not b:
                 continue
             bad = BC.equation_problems(b)
@@ -740,8 +764,35 @@ def register(app, *, db, limiter, login_required, current_user, metered, tier_of
             if b.get('clear'):
                 known = set()
             known |= ids
+            for o in b.get('do') or []:           # a picture shown here can be pointed at in the next beats
+                if o.get('op') == 'image' and o.get('id') and o.get('image'):
+                    img_of[o['id']] = o['image']
             out.append(b)
         return out, problems
+
+    def make_pictures(cls, data, limit=2):
+        """The written teacher asked for a real picture ({"op":"picture", ...}): get it (shared library first, else made),
+        find its named parts, and put an ordinary image op in its place. A picture that cannot be had is dropped, and so is
+        everything that points at it (the board check removes pointers to things that are not there)."""
+        n = 0
+        for b in (data.get('beats') if isinstance(data.get('beats'), list) else [])[:8]:
+            ops = b.get('do') if isinstance(b, dict) and isinstance(b.get('do'), list) else []
+            for i, o in enumerate(ops):
+                if not (isinstance(o, dict) and o.get('op') == 'picture'):
+                    continue
+                prompt, topic = _short(o.get('prompt'), 700), _short(o.get('topic'), 80)
+                pid = o.get('id') if isinstance(o.get('id'), str) else 'pic'
+                r = None
+                if prompt and n < limit:
+                    n += 1
+                    aspect = o.get('aspect_ratio') if o.get('aspect_ratio') in ('1:1', '4:3', '3:4', '16:9') else '4:3'
+                    try:
+                        r = class_picture(cls, prompt, topic, aspect, o.get('parts'))
+                    except Exception:
+                        db.session.rollback()
+                        app.logger.exception('written class picture failed')
+                        r = None
+                ops[i] = {'op': 'image', 'image': r['key'], 'id': pid} if r and r.get('ok') else {'op': 'wait', 's': .2}
 
     def generate(cls, beats, kind, task, want, student_text=None, max_output=1700, need_ask=False):
         """One model call with a retry if the arithmetic was wrong. -> (result dict, state, reset_ts)"""
@@ -756,14 +807,16 @@ def register(app, *, db, limiter, login_required, current_user, metered, tier_of
             return None, st, reset
         if kind == 'start' and isinstance(data.get('chat'), str) and data['chat'].strip() and not data.get('beats'):
             return {'chat': _short(data['chat'], 400)}, 'ok', None          # only a greeting: no class is made
-        clean, problems = accept(data, beats, want)
+        make_pictures(cls, data)
+        clean, problems = accept(data, beats, want, cls)
         missing_ask = bool(need_ask and clean and not any(b.get('ask') for b in clean))
         if problems or not clean or missing_ask:
             fix = ('\n\nCORRECTION: your previous answer contained wrong arithmetic (%s), no usable beats, or no pre-check question. '
                    'Recompute every equation carefully, make sure one of the beats has "ask": true, and answer again with correct beats.' % '; '.join(problems[:3]))
             data2, st2, reset2 = call(SYSTEM, user + fix, max_output, 'class/' + kind + '-fix', temperature=.3)
             if st2 == 'ok':
-                clean2, problems2 = accept(data2, beats, want)
+                make_pictures(cls, data2)
+                clean2, problems2 = accept(data2, beats, want, cls)
                 if clean2:
                     data, clean, problems = data2, clean2, problems2
             if not clean:
@@ -1472,13 +1525,149 @@ def register(app, *, db, limiter, login_required, current_user, metered, tier_of
             return jsonify(ok=False, error=res.get('message') or 'search is not possible now, teach without it')
         return jsonify(ok=True, results=res.get('results', ''), sources=res.get('sources', []), note=res.get('note', ''))
 
+    def _clean_parts(raw):
+        """[{"part": "nucleus", "label": "هسته"}, ...] -> the same, cleaned (at most 10)."""
+        out = []
+        for x in (raw if isinstance(raw, list) else [])[:10]:
+            if isinstance(x, dict):
+                part, label = _short(x.get('part'), 40).lower(), _short(x.get('label') or x.get('text'), 30)
+                if part and label and not any(o['part'] == part for o in out):
+                    out.append({'part': part, 'label': label})
+        return out
+
+    def _locate(cls_id, mid, jpeg, parts, lib_id=None, known_points=None):
+        """Find where each named part is on a class picture (one vision call; parts already found for the shared picture are reused).
+        Saves them as regions r1, r2 ... with their part name and Dari label. -> [regions found]"""
+        if not parts:
+            return []
+        pts = {}
+        known = dict(known_points or {})
+        missing = [x['part'] for x in parts if x['part'] not in known]
+        if missing and gemini.available():
+            try:
+                got = gemini.locate_parts(jpeg, missing, 'image/jpeg') or {}
+                for i, part in enumerate(missing):
+                    if i in got:
+                        known[part] = [round(got[i][0], 4), round(got[i][1], 4)]
+            except Exception as exc:
+                app.logger.warning('locate_parts failed: %s', exc)
+        row = media_store.get(db, mid, with_data=False)
+        meta = dict((row or {}).get('meta') or {})
+        regs = [r for r in (meta.get('regions') or []) if not r.get('part')]
+        n = len(regs)
+        found = []
+        for x in parts:
+            pt = known.get(x['part'])
+            if not pt:
+                continue
+            n += 1
+            cx, cy = int(pt[0] * 1000), int(pt[1] * 1000)
+            box = [max(0, cx - 30), max(0, cy - 30), 60, 60]
+            r = {'id': 'r%d' % n, 'label': x['label'], 'what': '', 'text': '', 'box': box, 'part': x['part']}
+            regs.append(r)
+            found.append(r)
+        meta['regions'] = regs[-(TM.MAX_REGIONS + 10):]
+        if found:
+            meta['looked'] = True
+            meta.setdefault('kind', 'diagram')
+        media_store.update_meta(db, mid, owner_key(), meta)
+        if lib_id and known:
+            try:
+                picture_library.save_points(db, lib_id, known)
+            except Exception:
+                db.session.rollback()
+                app.logger.exception('picture library points save failed')
+        return found
+
+    def class_picture(cls, prompt, topic, aspect, parts=None, fresh=False):
+        """Get a picture for a class: from the shared library when one was made for the same thing (free, instant, not counted),
+        else a new one (Gemini, counted, then kept in the library). Named parts are located on it so the teacher can label and
+        point at them. -> {'ok', 'key', 'item', 'reused', 'shows', 'parts', 'error'}"""
+        cid = cls.id
+        parts = _clean_parts(parts)
+        existing = media_store.list_for(db, owner_key(), -cid, TM.MAX_MATERIALS + 5)
+        if len(existing) + 1 > TM.MAX_MATERIALS:
+            return {'ok': False, 'error': 'this class already has many pictures, use one of them'}
+        seq = max([(e['meta'] or {}).get('seq', 0) for e in existing] + [0]) + 1
+        hit = None
+        if not fresh:
+            try:
+                hit = picture_library.find(db, prompt, aspect, topic)
+            except Exception:
+                db.session.rollback()
+                app.logger.exception('picture library lookup failed')
+                hit = None
+        mid = jpeg = lib_id = None
+        known_points = {}
+        if hit:
+            try:
+                meta = {'role': 'material', 'title': (topic or prompt)[:60], 'w': hit['w'], 'h': hit['h'], 'seq': seq, 'made': True, 'lib': hit['id']}
+                look = hit.get('meta') or {}
+                if look.get('regions'):           # already looked at in an earlier class: the teacher can point at once
+                    meta.update(looked=True, kind=look.get('kind', ''), summary=look.get('summary', ''), text=look.get('text', ''),
+                                regions=[r for r in look['regions'] if not r.get('part')])
+                mid = media_store.save(db, owner_key(), 'image', hit['mime'] or 'image/jpeg', 'picture', hit['data'], conversation_id=-cid, meta=meta)
+                cls.updated_at = _now()
+                db.session.commit()
+                picture_library.used(db, hit['id'])
+                jpeg, lib_id = hit['data'], hit['id']
+                known_points = look.get('points') if isinstance(look.get('points'), dict) else {}
+                app.logger.info('picture library: reused %s (score %s) for class %s', hit['id'], hit['score'], cid)
+            except Exception:
+                db.session.rollback()
+                app.logger.exception('picture library reuse failed')
+                hit, mid = None, None
+        if not mid:
+            if not gemini.available():
+                return {'ok': False, 'error': 'picture making is not available now, draw it on the board instead'}
+            got = {}
+
+            def work():
+                mime, raw = gemini.generate_image(prompt + '\n\nA clean, clear educational illustration with every part easy to see. '
+                                                  'Do NOT draw any letters, words, numbers, labels or label lines.', (), aspect, '1K')
+                got['raw'] = raw
+                return {'ok': True}
+            try:
+                res = chat_tools._guarded(_tool_env(), 'image', 'class: ' + prompt[:90], work)
+                if not res.get('ok') or not got.get('raw'):
+                    return {'ok': False, 'error': res.get('message') or 'could not make the picture, draw it on the board instead'}
+                jpeg, w, h = TM.prepare_image(got['raw'])
+                mid = media_store.save(db, owner_key(), 'image', 'image/jpeg', 'picture', jpeg, conversation_id=-cid,
+                                       meta={'role': 'material', 'title': (topic or prompt)[:60], 'w': w, 'h': h, 'seq': seq, 'made': True})
+                cls.updated_at = _now()
+                db.session.commit()
+            except Exception:
+                db.session.rollback()
+                app.logger.exception('class picture failed')
+                return {'ok': False, 'error': 'could not make the picture, draw it on the board instead'}
+            try:                                  # keep it for the next class that needs the same picture
+                lib_id = picture_library.add(db, prompt, aspect, jpeg, w, h, topic=topic)
+                if lib_id:
+                    row = media_store.get(db, mid, with_data=False)
+                    if row:
+                        m2 = dict(row['meta'] or {}); m2['lib'] = lib_id
+                        media_store.update_meta(db, mid, owner_key(), m2)
+            except Exception:
+                db.session.rollback()
+                app.logger.exception('picture library add failed')
+        found = []
+        try:
+            found = _locate(cid, mid, jpeg, parts, lib_id, known_points)
+        except Exception:
+            db.session.rollback()
+            app.logger.exception('class picture: locating parts failed')
+        item = next((public_material(m) for m in materials(cid) if m['media'] == mid), None)
+        if not item:
+            return {'ok': False, 'error': 'the picture was not saved, draw it on the board instead'}
+        return {'ok': True, 'key': item['key'], 'item': item, 'reused': bool(hit), 'shows': (hit or {}).get('prompt', prompt)[:300],
+                'parts': [{'part': r['part'], 'region': r['id'], 'label': r['label']} for r in found],
+                'missing': [x['part'] for x in parts if not any(r['part'] == x['part'] for r in found)]}
+
     @app.route('/api/class/<int:cid>/make_picture', methods=['POST'])
     @limiter.limit('15 per hour')
     @login_required
     def class_make_picture(cid):
-        """The teacher makes a picture for the board. It is saved as a class picture (p1, p2 ...) like one the student brought.
-        The shared library is tried first: a picture made earlier for any class on the same thing is reused (free, instant, not
-        counted). A newly made picture goes into the library for the next class."""
+        """The teacher makes a picture for the board (see class_picture)."""
         cls = owned(cid)
         if not cls:
             return jsonify(ok=False, error='class not found'), 404
@@ -1488,76 +1677,22 @@ def register(app, *, db, limiter, login_required, current_user, metered, tier_of
         aspect = p.get('aspect_ratio') if p.get('aspect_ratio') in ('1:1', '4:3', '3:4', '16:9') else '4:3'
         if not prompt:
             return jsonify(ok=False, error='describe the picture')
-        existing = media_store.list_for(db, owner_key(), -cid, TM.MAX_MATERIALS + 5)
-        if len(existing) + 1 > TM.MAX_MATERIALS:
-            return jsonify(ok=False, error='this class already has many pictures, use one of them')
-        seq = max([(e['meta'] or {}).get('seq', 0) for e in existing] + [0]) + 1
-        hit = None
-        if p.get('fresh') is not True:
-            try:
-                hit = picture_library.find(db, prompt, aspect, topic)
-            except Exception:
-                db.session.rollback()
-                app.logger.exception('picture library lookup failed')
-                hit = None
-        if hit:
-            try:
-                meta = {'role': 'material', 'title': (topic or prompt)[:60], 'w': hit['w'], 'h': hit['h'], 'seq': seq, 'made': True, 'lib': hit['id']}
-                look = hit.get('meta') or {}
-                if look.get('regions'):           # already looked at in an earlier class: the teacher can point at once
-                    meta.update(looked=True, kind=look.get('kind', ''), summary=look.get('summary', ''), text=look.get('text', ''), regions=look['regions'])
-                mid = media_store.save(db, owner_key(), 'image', hit['mime'] or 'image/jpeg', 'picture', hit['data'], conversation_id=-cid, meta=meta)
-                cls.updated_at = _now()
-                db.session.commit()
-                picture_library.used(db, hit['id'])
-            except Exception:
-                db.session.rollback()
-                app.logger.exception('picture library reuse failed')
-                hit = None
-        if hit:
-            item = next((public_material(m) for m in materials(cid) if m['media'] == mid), None)
-            if item:
-                app.logger.info('picture library: reused %s (score %s) for class %s', hit['id'], hit['score'], cid)
-                return jsonify(ok=True, key=item['key'], w=item['w'], h=item['h'], item=item, reused=True,
-                               shows=hit['prompt'][:300],
-                               note='Ready at once as ' + item['key'] + ' (a picture made earlier for another class). It shows: "' + hit['prompt'][:300] +
-                                    '". Show it now with the board tool, op image, key ' + item['key'] + '. If it does not fit what you need, call make_picture again with fresh:true.')
-        if not gemini.available():
-            return jsonify(ok=False, error='picture making is not available now, draw it on the board instead')
-        got = {}
-
-        def work():
-            mime, raw = gemini.generate_image(prompt + '\n\nA clean educational illustration. Do not draw any letters or words.', (), aspect, '1K')
-            got['raw'] = raw
-            return {'ok': True}
-        try:
-            res = chat_tools._guarded(_tool_env(), 'image', 'class: ' + prompt[:90], work)
-            if not res.get('ok') or not got.get('raw'):
-                return jsonify(ok=False, error=res.get('message') or 'could not make the picture, draw it on the board instead')
-            jpeg, w, h = TM.prepare_image(got['raw'])
-            mid = media_store.save(db, owner_key(), 'image', 'image/jpeg', 'picture', jpeg, conversation_id=-cid,
-                                   meta={'role': 'material', 'title': (topic or prompt)[:60], 'w': w, 'h': h, 'seq': seq, 'made': True})
-            cls.updated_at = _now()
-            db.session.commit()
-        except Exception:
-            db.session.rollback()
-            app.logger.exception('class_make_picture failed')
-            return jsonify(ok=False, error='could not make the picture, draw it on the board instead')
-        try:                                      # keep it for the next class that needs the same picture
-            lid = picture_library.add(db, prompt, aspect, jpeg, w, h, topic=topic)
-            if lid:
-                row = media_store.get(db, mid, with_data=False)
-                if row:
-                    m2 = dict(row['meta'] or {}); m2['lib'] = lid
-                    media_store.update_meta(db, mid, owner_key(), m2)
-        except Exception:
-            db.session.rollback()
-            app.logger.exception('picture library add failed')
-        item = next((public_material(m) for m in materials(cid) if m['media'] == mid), None)
-        if not item:
-            return jsonify(ok=False, error='the picture was not saved, draw it on the board instead')
-        return jsonify(ok=True, key=item['key'], w=item['w'], h=item['h'], item=item,
-                       note='The picture is ready as ' + item['key'] + '. Show it now with the board tool, op image, key ' + item['key'] + '.')
+        r = class_picture(cls, prompt, topic, aspect, p.get('parts'), p.get('fresh') is True)
+        if not r['ok']:
+            return jsonify(ok=False, error=r['error'])
+        key, item = r['key'], r['item']
+        note = ('Ready at once as %s (a picture made earlier for another class). It shows: "%s". ' % (key, r['shows'])) if r['reused'] else ('The picture is ready as %s. ' % key)
+        note += 'Show it now with the board tool, op image, key %s, id "pic". ' % key
+        if r['parts']:
+            note += ('Its parts are found: ' + ', '.join('%s = %s' % (x['part'], x['label']) for x in r['parts']) +
+                     '. Name them one at a time as you speak: point at the part, then write its name with '
+                     '{"op":"mark","target":"pic","part":"<part>","style":"label","label":"<Dari name>"}. ')
+        if r['missing']:
+            note += 'Not found on the picture (do not point at these): ' + ', '.join(r['missing']) + '. '
+        if r['reused']:
+            note += 'If it does not fit what you need, call make_picture again with fresh:true.'
+        return jsonify(ok=True, key=key, w=item['w'], h=item['h'], item=item, reused=r['reused'], shows=r['shows'],
+                       parts=r['parts'], missing=r['missing'], note=note)
 
     EXPERT_SYSTEM = ("You are the expert colleague of a school tutor. Solve the problem exactly and carefully. Reply in plain text, no markdown, in at most 14 short lines: "
                      "first 'Answer:' with the final answer, then 'Steps:' with the numbered steps (each one short: the calculation and what it means), then 'Watch out:' with the usual mistake, if any. "

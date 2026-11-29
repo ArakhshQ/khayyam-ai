@@ -168,9 +168,40 @@ def save_look(db, lid, look):
     if not lid or not isinstance(look, dict):
         return
     keep = {k: look.get(k) for k in ('kind', 'summary', 'text', 'regions') if look.get(k) is not None}
+    keep['regions'] = [r for r in (keep.get('regions') or []) if isinstance(r, dict) and not r.get('part')]     # named parts live in "points"
     if not keep.get('regions'):
         return
+    row = db.session.execute(text('SELECT meta FROM picture_library WHERE id=:i'), {'i': lid}).first()
+    try:
+        old = json.loads(row[0]) if row and row[0] else {}
+    except ValueError:
+        old = {}
+    if isinstance(old, dict) and isinstance(old.get('points'), dict):
+        keep['points'] = old['points']
     db.session.execute(text('UPDATE picture_library SET meta=:m WHERE id=:i'), {'m': json.dumps(keep, ensure_ascii=False), 'i': lid})
+    db.session.commit()
+
+
+def save_points(db, lid, points):
+    """Where named parts are on the picture ({"nucleus": [x, y]}, fractions of the picture), merged with what was found
+    before, so the next class that reuses it can label and point at once without looking again."""
+    if not lid or not isinstance(points, dict) or not points:
+        return
+    row = db.session.execute(text('SELECT meta FROM picture_library WHERE id=:i'), {'i': lid}).first()
+    if not row:
+        return
+    try:
+        meta = json.loads(row[0]) if row[0] else {}
+    except ValueError:
+        meta = {}
+    if not isinstance(meta, dict):
+        meta = {}
+    known = meta.get('points') if isinstance(meta.get('points'), dict) else {}
+    for k, v in list(points.items())[:40]:
+        if isinstance(k, str) and isinstance(v, (list, tuple)) and len(v) == 2:
+            known[k[:40]] = [round(float(v[0]), 4), round(float(v[1]), 4)]
+    meta['points'] = dict(list(known.items())[-60:])
+    db.session.execute(text('UPDATE picture_library SET meta=:m WHERE id=:i'), {'m': json.dumps(meta, ensure_ascii=False), 'i': lid})
     db.session.commit()
 
 

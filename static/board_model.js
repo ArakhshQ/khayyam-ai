@@ -426,6 +426,24 @@
       }
       else if (style === 'tick') strokesOf(el, [KB.wobble([[x + w + 14, y + h * .5], [x + w + 28, y + h * .5 + 16], [x + w + 54, y + h * .5 - 18]], sd, .5, 4)], { color: KB.color('green'), w: 5 });
       else if (style === 'cross') strokesOf(el, [KB.line(x + w + 14, y + h * .5 - 14, x + w + 42, y + h * .5 + 14, sd), KB.line(x + w + 42, y + h * .5 - 14, x + w + 14, y + h * .5 + 14, sd + 1)], { color: KB.color('pink'), w: 5 });
+      else if (style === 'label' && a.label && ids[a.target] && ids[a.target].img) {
+        // a textbook label: a dot on the part, a line out to the side of the picture, the name on a white tag there
+        var tg = ids[a.target], im = tg.img, txt = str(a.label, 30), fs = 23 * P.ts * (P.H > W * 1.1 ? 1.75 : 1), tw = measure(txt, fs, 'body', 600), th = fs * 1.5, pd = 7;
+        var cx = x + w / 2, cy = y + h / 2, left = cx < im.x + im.w / 2, gw = tw + 2 * pd;
+        var gx = left ? im.x - 16 - gw : im.x + im.w + 16;
+        if (gx < 4 || gx + gw > W - 4) gx = left ? im.x + 8 : im.x + im.w - gw - 8;      // no room beside it: along the picture's own edge
+        var gy = KB.clamp(cy - th / 2, im.y + 2, im.y + im.h - th - 2);
+        tg.tags = tg.tags || [];
+        var hits = function (yy) { return tg.tags.some(function (r) { return Math.abs(r[0] - gx) < Math.max(r[2], gw) && Math.abs(r[1] - yy) < th + 4; }); };
+        for (var k = 0; k < 12 && hits(gy); k++) gy = KB.clamp(gy + (k % 2 ? -1 : 1) * (k + 1) * (th + 4), im.y + 2, im.y + im.h - th - 2);
+        tg.tags.push([gx, gy, gw, th]);
+        var lc = KB.color(a.color || 'black'), ex = left ? gx + gw : gx, ey = gy + th / 2;
+        strokesOf(el, [KB.ellipse(cx, cy, 5, 5, sd + 3, 0, 6.5)], { color: lc, w: 5, speed: 600 });
+        strokesOf(el, [KB.line(cx + (left ? -6 : 6), cy, ex + (left ? 4 : -4), ey, sd, .35)], { color: lc, w: 2.6 });
+        el.items.push({ t: 'x', mode: 'text', lines: [{ s: txt, x: gx + pd, y: gy + (th - fs * 1.4) / 2, w: tw, rtl: RTL_RE.test(txt) }], size: fs, lh: fs * 1.4,
+                        fam: 'body', weight: 600, color: lc, bg: '#ffffff', t0: el.dur, d: .45, cat: txt.length });
+        el.dur += .3;
+      }
       else if (style === 'arrow') {
         var ax = x + w + 70, ay = y + h / 2;
         strokesOf(el, [KB.line(ax, ay, x + w + 10, y + h / 2, sd)], o); strokesOf(el, KB.arrowHead(ax, ay, x + w + 10, y + h / 2, sd + 1, 16), o);
