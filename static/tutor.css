@@ -414,3 +414,10 @@
 /* something new on the board while the student is on the chat tab */
 .pane-tab.news { position: relative; }
 .pane-tab.news::after { content: ''; position: absolute; top: 4px; inset-inline-end: 6px; width: 8px; height: 8px; border-radius: 50%; background: #d1366b; box-shadow: 0 0 0 2px #fff; }
+
+/* the class voice is used up: the class goes on in writing */
+.mode-pill { display: inline-flex; align-items: center; margin-inline-start: 8px; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
+  background: var(--warn-bg, #fff4e0); color: var(--warn-fg, #8a5a00); border: 1px solid rgba(183, 121, 31, .35); white-space: nowrap; }
+.mode-pill[hidden] { display: none; }
+.voice-out { opacity: .55; position: relative; }
+.voice-out::after { content: ''; position: absolute; inset: 22% 46%; border-radius: 2px; background: currentColor; transform: rotate(45deg); pointer-events: none; }

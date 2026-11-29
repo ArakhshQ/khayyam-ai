@@ -22,6 +22,9 @@
   var live = null;           // the live voice session, when the class is spoken
   var liveAll = [];          // every beat the server has accepted for the live class, in order (the board may still be catching up)
   var liveWanted = !!window.__LIVE_VOICE && !!window.TutorLive;
+  // The class voice of this week (or month) is used up: everything goes on in WRITING (the teacher writes on the board, the
+  // student types). Nothing tries to connect the voice again until the allowance comes back or next week's part is used.
+  var voiceOut = false;
 
   /* ───────── helpers ───────── */
   /* Status popups: one small pill per thing that is happening. A "busy" pill (spinner) stays until that thing is finished, then turns into
@@ -99,6 +102,16 @@
   }
   window.voiceSoon = function () {
     if (live) { var m = !live.muted; live.setMuted(m); $('voice-record-btn').classList.toggle('muted', m); toast(m ? 'میکروفون خاموش شد.' : 'میکروفون روشن شد.'); return; }
+    if (voiceOut) {                            // look again first: the voice may be back (a new week), or next week's part can be used
+      if (window.__voiceCheck) return;
+      window.__voiceCheck = true;
+      api('/api/voice/quota').then(function (q) {
+        window.__voiceCheck = false;
+        if (q && q.__status === 200) { lastQuota = q; loadVoice(); if (q.remaining_seconds > 0) { setVoiceOut(false); voiceOutSaid = false; window.voiceSoon(); return; } }
+        voiceOutNote(lastQuota, true);
+      }).catch(function () { window.__voiceCheck = false; voiceOutNote(lastQuota, true); });
+      return;
+    }
     if (liveWanted && closing) { pendingVoice = true; Stat.info('صنف در حال ذخیره است؛ بعد از آن به استاد وصل می‌شوم…', 4000); return; }
     if (liveWanted && !busy && !closing) { if (cls && cls.id && cls.d) { resumeVoiceNow(); return; } startLiveClass(''); return; }
     toast('گفتگوی صوتی هنوز برای حساب شما باز نشده است.');
@@ -482,10 +495,11 @@
   function loginNotice() {
     addMessage('ai', 'برای شروع صنف باید وارد حساب‌تان شوید.', linkRow('ورود', function () { location.href = '/login'; }));
   }
-  function startClass(text, classic) {
-    if (liveWanted && !classic) { startLiveClass(text); return; }
+  function startClass(text, classic, echoed) {
+    if (liveWanted && !classic && !voiceOut) { startLiveClass(text); return; }
     var start = document.querySelector('.class-start'); if (start) start.remove();
-    addMessage('user', text);
+    if (!echoed) addMessage('user', text);                       // (already shown when it was first sent for a voice class)
+    if (liveWanted && voiceOut) voiceOutNote(lastQuota);
     $('user-input').value = ''; $('user-input').style.height = 'auto';
     busy = true; $('send-btn').disabled = true; typing();
     setPrep(true, 'استاد درس را آماده می‌کند…', 'چند لحظه صبر کنید؛ مسیر درس چیده می‌شود.');
@@ -497,6 +511,7 @@
       if (d.chat) { setPrep(false); addMessage('ai', d.chat); return; }
       if (d.__status !== 200 || d.error) { setPrep(false); addMessage('ai', d.error || 'شروع صنف ممکن نشد. دوباره امتحان کنید.'); return; }
       addMessage('ai', 'خوب است. به تخته نگاه کنید؛ من می‌نویسم و می‌کشم و توضیح می‌دهم. هر وقت خواستید «دست بالا» را بزنید یا همین‌جا بنویسید.');
+      Stat.clear('prep');                     // the lesson is here: the "preparing" note goes
       openClass(d, { fresh: true }); loadSaved();
     }).catch(function () { busy = false; $('send-btn').disabled = false; untyping(); setPrep(false); addMessage('ai', 'ارتباط برقرار نشد. اینترنت را بررسی کنید.'); });
   }
@@ -573,13 +588,13 @@
       if (d.__status !== 200) { Stat.fail('open', 'باز کردن صنف ممکن نشد.'); setUrl(cls ? cls.id : 0, true); return; }
       $('messages').textContent = '';
       addMessage('ai', 'خوش آمدید. ' + (d.summary ? d.summary : 'از همان‌جا که مانده بودیم ادامه می‌دهیم.'),
-        linkRow(liveWanted ? 'ادامهٔ صنف با صدا' : 'ادامهٔ صنف', function (a) { a.parentNode.remove(); if (cls && cls.id === d.id) resumeClass(); else openSaved(d.id); }));
+        linkRow(liveWanted && !voiceOut ? 'ادامهٔ صنف با صدا' : 'ادامهٔ صنف', function (a) { a.parentNode.remove(); if (cls && cls.id === d.id) resumeClass(); else openSaved(d.id); }));
       openClass(d, {}).then(function () { showPane('chat'); if (!isMobile()) showPane('board'); });
     }).catch(function () { if (tok === openToken) Stat.fail('open', 'باز کردن صنف ممکن نشد.'); });
   }
   // bring the voice back to the class that is open (never starts a different class)
   function resumeVoiceNow() {
-    if (live || closing || !cls || !cls.id || !cls.d) return;
+    if (live || closing || !cls || !cls.id || !cls.d || voiceOut) return;
     if (busy) busy = false;
     if (cls.lobby && !liveAll.length) { Stat.busy('voice', 'در حال اتصال به استاد…', 0, 60000); connectLive(cls.d, false).then(function () { loadSaved(); }); return; }
     resumeLive(cls.d);
@@ -588,6 +603,7 @@
   // run something that needs the teacher's ear; if the voice is off, bring it back first and do it as soon as it is on
   function withLive(fn) {
     if (live && live.active) { fn(); return; }
+    if (voiceOut) { toast('این کار به صدای استاد نیاز دارد. صدای صنف فعلاً تمام شده است؛ سؤال‌تان را بنویسید.'); return; }
     if (!cls || !cls.id) { toast('اول یک صنف را باز کنید.'); return; }
     afterLive.push(fn);
     if (!live && !closing) { Stat.info('استاد وصل می‌شود تا این را ببیند…', 2600); resumeVoiceNow(); }
@@ -598,7 +614,8 @@
   }
   function resumeClass(d) {
     if (busy) busy = false;
-    if (liveWanted) { resumeVoiceNow(); return; }
+    if (liveWanted && !voiceOut) { resumeVoiceNow(); return; }
+    if (cls) cls.voiceClass = false;
     d = d || (cls && cls.d); if (!d) return;
     busy = true; typing(); setWaiting(true, 'استاد مرور را آماده می‌کند…'); showPane('board');
     var tries = 0;
@@ -783,10 +800,7 @@
       onContinueSoon: function () { Stat.busy('cont', 'ادامه در صنف تازه، از همین‌جا…', 0, 60000); },
       onQuota: function (kind, minutes) {
         if (kind === 'warn') Stat.warn('quota', 'از سهمیهٔ گفتگوی صوتی حدود ' + faNum(minutes) + ' دقیقه باقی مانده است.', 9000);
-        else {
-          Stat.fail('quota', 'سهمیهٔ صوتی تمام شد؛ صنف ذخیره می‌شود.', 8000); if (live && !closing) finishLive();
-          setTimeout(function () { api('/api/voice/quota').then(function (q) { if (q && q.__status === 200) { lastQuota = q; loadVoice(); offerBorrow(q, resumeVoiceNow); } }); }, 2500);
-        }
+        else voiceEnded();
       },
       onError: function (msg) { Stat.fail('err', msg, 6000); }
     };
@@ -928,7 +942,22 @@
       var denied = err && /Permission|NotAllowed|denied/i.test(String(err.name || err.message || err));
       var why = voiceWhy(err), tech = String((err && (err.message || err.name)) || '').slice(0, 160);
       Stat.fail('voice', denied ? 'میکروفون اجازه نگرفت. اجازه بدهید و دوباره امتحان کنید.' : why, 9000);
-      if (err && err.status === 429 && err.quota && err.quota.week) { lastQuota = err.quota; loadVoice(); if (offerBorrow(err.quota, resumeVoiceNow)) return false; }
+      if (err && err.status === 429 && (err.voiceUsedUp || err.weekUsedUp)) {        // the class voice is used up: go on in writing at once
+        Stat.clear('voice');
+        if (err.quota) lastQuota = err.quota;
+        setVoiceOut(true); loadVoice();
+        var empty = !(d.beats || []).length && !(d.outline || []).length;
+        voiceOutNote(lastQuota);
+        if (empty) {                           // nothing was taught yet: the same request becomes a written class
+          var req = d.request || '';
+          api('/api/class/' + d.id, null, 'DELETE').then(function () {
+            if (cls && cls.id === d.id) cls = null;
+            loadSaved();
+            if (req) startClass(req, true, true); else { setPrep(false, '', '', true); placeholder('بنویسید چه می‌خواهید بیاموزید…'); }
+          });
+        } else textContinue([]);               // a class with a board: the teacher goes on writing from where it was
+        return false;
+      }
       addMessage('ai', denied ? 'برای صنف صوتی به میکروفون نیاز است. اجازهٔ میکروفون را بدهید و دوباره امتحان کنید.' : why + (tech ? '\n(' + tech + ')' : ''),
         linkRow('ادامه با نوشتن', function (a) {
           a.parentNode.remove();
@@ -992,6 +1021,80 @@
       addMessage('ai', 'ادامهٔ درس در صنف تازه: «' + d.title + '». تخته تازه است و از همان‌جا ادامه می‌دهیم.');
       return openClass(d, {}).then(function () { board.live = true; return connectLive(d, true, null, carry || {}); }).then(function () { loadSaved(); });
     }).catch(function () { Stat.warn('cont', 'صنف تازه باز نشد؛ همین صنف ادامه می‌یابد.', 5000); sameClass().catch(function () { closing = false; }); });
+  }
+  // ---- writing instead of voice ----
+  function setVoiceOut(on) {
+    voiceOut = !!on;
+    var room = $('classroom'); if (voiceOut) room.dataset.textonly = '1'; else delete room.dataset.textonly;
+    var pill = $('text-mode'); if (pill) pill.hidden = !voiceOut;
+    ['voice-record-btn', 'top-mic', 'dock-mic'].forEach(function (id) {
+      var b = $(id); if (!b) return;
+      b.classList.toggle('voice-out', voiceOut);
+      b.title = voiceOut ? 'صدای صنف فعلاً تمام شده است؛ صنف با نوشتن ادامه دارد' : (id === 'voice-record-btn' ? 'گفتگوی صوتی با استاد' : 'روشن یا خاموش کردن میکروفون');
+    });
+    if (voiceOut && !live) placeholder(cls ? 'سؤال یا جوابتان را بنویسید…' : 'بنویسید چه می‌خواهید بیاموزید…');
+  }
+  // tell the student once (or again when they press the mic): why, what happens now, when the voice comes back
+  var voiceOutSaid = false;
+  function voiceOutNote(q, again) {
+    if (voiceOutSaid && !again) return;
+    voiceOutSaid = true;
+    var wk = q && q.week, month = q && q.usd_left != null && q.usd_left <= 0;
+    var back = month ? ' صدای صنف با ماه بعد دوباره باز می‌شود.' : (wk && wk.resets_at ? ' صدای صنف دوباره: ' + weekDay(wk.resets_at) + '.' : '');
+    var t = (month ? 'صدای صنف این ماه تمام شد' : 'صدای صنف این هفته تمام شد') + '؛ صنف با نوشتن ادامه دارد: استاد روی تخته می‌نویسد و شما همین‌جا بنویسید.' + back;
+    if (!offerBorrow(q, voiceBack, t)) addMessage('ai', t);
+  }
+  // next week's part was moved into this week: the voice is back
+  function voiceBack() {
+    setVoiceOut(false); voiceOutSaid = false;
+    if (cls && cls.id && cls.d) addMessage('ai', 'صدای صنف دوباره باز شد.', linkRow('ادامهٔ صنف با صدا', function (a) { a.parentNode.remove(); resumeVoiceNow(); }));
+    else addMessage('ai', 'صدای صنف دوباره باز شد. میکروفون را بزنید یا بنویسید چه می‌خواهید بیاموزید.');
+  }
+  // the live session's allowance ran out in the middle of a class
+  function voiceEnded() {
+    if (!live || !cls || closing) return;
+    var tr = live.stop(); live = null; resetStu(); afterLive = [];
+    Stat.clear('think'); Stat.clear('wait'); hideQuiz();
+    $('voice-record-btn').classList.remove('live', 'muted', 'talking'); delete $('classroom').dataset.live;
+    Stat.busy('quota', 'صدای صنف تمام شد؛ ادامه با نوشتن…', 0, 30000);
+    api('/api/voice/quota').then(function (q) {
+      Stat.clear('quota');
+      if (q && q.__status === 200 && q.remaining_seconds > 0 && q.cost_check_ok !== false) {   // only this session's time was over
+        if (cls && cls.d) resumeLive(cls.d);
+        return;
+      }
+      if (q && q.__status === 200) lastQuota = q;
+      setVoiceOut(true); loadVoice(); voiceOutNote(lastQuota, true); textContinue(tr);
+    }).catch(function () { Stat.clear('quota'); setVoiceOut(true); voiceOutNote(lastQuota, true); textContinue(tr); });
+  }
+  // the same class goes on in writing from where the voice left it
+  function textContinue(tr) {
+    if (!cls || !board) return;
+    var id = cls.id, tries = 0;
+    cls.voiceClass = false; board.holdAtEnd = false;
+    busy = true; $('send-btn').disabled = true; typing(); setWaiting(true, 'استاد ادامهٔ درس را می‌نویسد…'); showPane('board');
+    (function go() {
+      api('/api/class/' + id + '/to_text', { transcript: tr || [] }).then(function (d) {
+        if (!cls || cls.id !== id) return;
+        if (d.busy && tries++ < 6) { setTimeout(go, 1800); return; }
+        busy = false; $('send-btn').disabled = false; untyping(); setWaiting(false);
+        if (d.limited) { limitNotice(d.reset_ts); return; }
+        if (d.empty) { placeholder('بنویسید چه می‌خواهید بیاموزید…'); return; }
+        if (d.__status !== 200 || d.error) {
+          addMessage('ai', d.error || 'ادامه با نوشتن ممکن نشد.', linkRow('دوباره امتحان کنید', function (a) { a.parentNode.remove(); textContinue(tr); }));
+          return;
+        }
+        for (var k = d.from; k < d.from + d.beats.length; k++) spoken[k] = true;
+        if (typeof d.step === 'number') { cls.step = d.step; renderPath(); }
+        if (d.action === 'done') cls.done = true;
+        placeholder('سؤال یا جوابتان را بنویسید…');
+        board.setTimeline(d.from, d.beats); board.gotoScene(d.from, true);
+        loadSaved();
+      }).catch(function () {
+        busy = false; $('send-btn').disabled = false; untyping(); setWaiting(false);
+        addMessage('ai', 'ارتباط برقرار نشد.', linkRow('دوباره امتحان کنید', function (a) { a.parentNode.remove(); textContinue(tr); }));
+      });
+    })();
   }
   function finishLive() {
     if (!live || !cls || closing) return;
@@ -1309,6 +1412,10 @@
       }
       el.title = title; el.setAttribute('aria-label', title);
       el.hidden = false;
+      if (liveWanted && !live) {                // the class voice is used up: the classroom works in writing
+        var out = q.remaining_seconds <= 0 && q.cost_check_ok !== false;
+        if (out !== voiceOut) setVoiceOut(out);
+      }
     }).catch(function () { el.hidden = true; });
   }
   // the student taps the chip: what the week looks like, in words

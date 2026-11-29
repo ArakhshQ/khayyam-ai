@@ -136,3 +136,41 @@ def web_search(query):
     if not text:
         raise GeminiError('empty search answer')
     return {'text': text[:4000], 'sources': sources[:6], 'queries': queries[:4]}
+
+def locate_parts(image_bytes, parts, mime='image/jpeg'):
+    """Where each named part is in a picture. parts: ['nucleus', 'mitochondrion', ...] (English).
+    Returns {index: (x, y)} as fractions of the width and height (a point well inside the part); parts not seen are left out."""
+    names = [str(p)[:80] for p in parts][:16]
+    if not names:
+        return {}
+    ask = ('Find each of these parts in the picture and give ONE point clearly inside it (inside the part itself, not on its edge). '
+           'Coordinates are 0-1000: x from the left edge, y from the top edge. If a part is not visible, leave it out; never guess.\n'
+           'Parts:\n' + '\n'.join('%d: %s' % (i, n) for i, n in enumerate(names)) +
+           '\nAnswer with JSON only: {"points": [{"i": 0, "x": 512, "y": 300}, ...]}')
+    body = {'model': SEARCH_MODEL,
+            'input': [{'type': 'text', 'text': ask},
+                      {'type': 'image', 'mime_type': mime or 'image/jpeg', 'data': base64.b64encode(image_bytes).decode()}]}
+    data = _post(body, timeout=40)
+    return parse_points(extract_text(data), len(names))
+
+
+def parse_points(text, n):
+    """The model's JSON (possibly inside ```json fences or with extra words) -> {index: (x, y)} in 0-1."""
+    import json
+    import re
+    m = re.search(r'\{.*\}', text or '', re.S)
+    if not m:
+        return {}
+    try:
+        data = json.loads(m.group(0))
+    except ValueError:
+        return {}
+    out = {}
+    for p in (data.get('points') if isinstance(data, dict) else None) or []:
+        try:
+            i, x, y = int(p.get('i')), float(p.get('x')), float(p.get('y'))
+        except (TypeError, ValueError, AttributeError):
+            continue
+        if 0 <= i < n and 0 <= x <= 1000 and 0 <= y <= 1000 and i not in out:
+            out[i] = (x / 1000.0, y / 1000.0)
+    return out

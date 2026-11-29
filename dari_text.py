@@ -291,6 +291,101 @@ def overlay_text(image_bytes, layers, fmt='jpeg'):
 
 
 # =============================================================================================
+# LABELLED DIAGRAMS
+# =============================================================================================
+# The picture gets a white column on each side. Every label sits in a column at the height of its part (moved apart so
+# no two labels touch) with a thin line and a dot pointing at the part. Parts that were not found go into a small
+# list under the picture (never guessed), so a label is never lost and never drawn on top of another.
+LABEL_INK = '#1f2a37'
+LABEL_LINE = '#3d4b57'
+
+
+def _spread(targets, gap, lo, hi):
+    """Move target heights apart so each is at least `gap` from the next, staying within [lo, hi]."""
+    ys = list(targets)
+    for i in range(1, len(ys)):
+        ys[i] = max(ys[i], ys[i - 1] + gap)
+    if ys and ys[-1] > hi:
+        ys[-1] = hi
+        for i in range(len(ys) - 2, -1, -1):
+            ys[i] = min(ys[i], ys[i + 1] - gap)
+    if ys and ys[0] < lo:                      # too many labels for the height: spread them evenly
+        step = (hi - lo) / max(1, len(ys) - 1)
+        ys = [lo + step * i for i in range(len(ys))]
+    return ys
+
+
+def label_diagram(image_bytes, labels, points, fmt='jpeg', title=''):
+    """labels: [{'text': Dari name, ...}], points: {index: (x, y) in 0-1}; title: written in a white band above the picture.
+    Returns (bytes, mime, placed indexes)."""
+    probe = pymupdf.Pixmap(image_bytes) if _sniff(image_bytes) != 'webp' else None
+    if probe:
+        W, H = probe.width, probe.height
+    else:
+        W, H = image_size(image_bytes)
+    n = len(labels)
+    found = [i for i in range(n) if i in points]
+    missing = [i for i in range(n) if i not in points]
+    fs = max(13.0, H * .034)
+    row = fs * 1.75
+    col = int(W * .34)
+    extra_h = int(row * (len(missing) + .6)) if missing else 0
+    title = str(title or '').strip()[:120]
+    T = int(H * .15) if title else 0
+    CW, CH = W + 2 * col, T + H + extra_h
+    doc = pymupdf.open()
+    page = doc.new_page(width=CW, height=CH)
+    page.draw_rect(page.rect, color=None, fill=(1, 1, 1))
+    page.insert_image(pymupdf.Rect(col, T, col + W, T + H), stream=image_bytes)
+    # sides: left half of the picture -> left column; keep the two columns roughly even
+    left = sorted([i for i in found if points[i][0] < .5], key=lambda i: points[i][0])
+    right = sorted([i for i in found if points[i][0] >= .5], key=lambda i: -points[i][0])
+    while len(left) > len(right) + 2:
+        right.append(left.pop())               # the one nearest the middle changes side
+    while len(right) > len(left) + 2:
+        left.append(right.pop())
+    pad = col * .06
+    line_c = _rgb(LABEL_LINE)
+    css = BASE_CSS + 'body{font-family:vazir;font-size:%.1fpt;line-height:1.3;font-weight:bold;color:%s}' % (fs, LABEL_INK)
+    placed = []
+    for side, items in (('L', left), ('R', right)):
+        items = sorted(items, key=lambda i: points[i][1])
+        ys = _spread([T + points[i][1] * H for i in items], row, T + row * .6, T + H - row * .6)
+        for i, y in zip(items, ys):
+            px, py = col + points[i][0] * W, T + points[i][1] * H
+            text = str(labels[i].get('text') or '').strip()[:60]
+            if side == 'L':
+                box = pymupdf.Rect(pad, y - row / 2, col - pad * 1.4, y + row / 2)
+                start = pymupdf.Point(col - pad * .9, y)
+                align = 'right'                    # next to the line, on the picture's side
+            else:
+                box = pymupdf.Rect(col + W + pad * 1.4, y - row / 2, CW - pad, y + row / 2)
+                start = pymupdf.Point(col + W + pad * .9, y)
+                align = 'left'
+            page.draw_line(start, pymupdf.Point(px, py), color=line_c, width=max(1.2, fs * .09))
+            page.draw_circle(pymupdf.Point(px, py), max(2.6, fs * .2), color=(1, 1, 1), fill=line_c, width=max(1, fs * .07))
+            body = '<p style="margin:0;text-align:%s">%s</p>' % (align, _inline(text))
+            page.insert_htmlbox(box, body, css=css, archive=_arch(), scale_low=.5)
+            placed.append(i)
+    if title:
+        tfs = T * .42
+        tcss = BASE_CSS + 'body{font-family:vazir;font-size:%.1fpt;line-height:1.2;font-weight:bold;color:%s;text-align:center}' % (tfs, LABEL_INK)
+        page.insert_htmlbox(pymupdf.Rect(col * .5, T * .12, CW - col * .5, T * .98), '<p style="margin:0">%s</p>' % _inline(title),
+                            css=tcss, archive=_arch(), scale_low=.4)
+    if missing:                                # not found on the picture: listed under it, never guessed
+        y0 = T + H + row * .3
+        for k, i in enumerate(missing):
+            text = str(labels[i].get('text') or '').strip()[:60]
+            box = pymupdf.Rect(col, y0 + k * row, col + W, y0 + (k + 1) * row)
+            page.insert_htmlbox(box, '<p style="margin:0;text-align:center">%s</p>' % _inline(text), css=css, archive=_arch(), scale_low=.5)
+    pix = page.get_pixmap(dpi=72)
+    doc.close()
+    if fmt == 'png':
+        return pix.tobytes('png'), 'image/png', placed
+    return pix.tobytes('jpeg', jpg_quality=93), 'image/jpeg', placed
+
+
+# =============================================================================================
 # DOCUMENTS
 # =============================================================================================
 MAX_BLOCKS = 400

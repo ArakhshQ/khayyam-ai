@@ -1003,6 +1003,49 @@ def register(app, *, db, limiter, login_required, current_user, metered, tier_of
         finally:
             drop_lease(cls.id)
 
+    @app.route('/api/class/<int:cid>/to_text', methods=['POST'])
+    @limiter.limit('10 per minute')
+    @login_required
+    def class_to_text(cid):
+        """The class voice is used up (or the student chose writing) in the middle of a class: the same class goes on in WRITING
+        from exactly where the voice left it. The teacher writes the next beats; the student reads and types."""
+        cls = owned(cid)
+        if not cls:
+            return jsonify(error='صنف پیدا نشد'), 404
+        p = request.get_json(silent=True) or {}
+        said = []
+        if isinstance(p.get('transcript'), list):
+            for t in p['transcript'][-14:]:
+                if isinstance(t, dict) and _short(t.get('text'), 300):
+                    said.append('%s: %s' % ('Student' if t.get('role') == 'user' else 'Tutor', _short(t.get('text'), 300)))
+        if not take_lease(cls.id):
+            return jsonify(busy=True)
+        try:
+            db.session.refresh(cls)
+            beats = _jl(cls.beats, [])
+            if not beats and len(_jl(cls.outline, [])) < 2:
+                return jsonify(empty=True)          # nothing was taught yet: the page starts a written class from the request
+            task = ('THE VOICE PART OF THIS CLASS HAS JUST ENDED (this week\'s class voice is used up). From now on the class goes on in WRITING: '
+                    'the student reads the board and the chat and types. Give 2-3 beats: (1) one short warm line saying that we go on in writing from exactly here '
+                    '(no talk of money, plans or limits); (2) continue exactly where the voice class was: if you had just asked the student something, ask it '
+                    'again in writing (ask:true) and wait; otherwise take the next small step of the outline and end with one short question (ask:true).'
+                    + ('\n\nTHE LAST THINGS SAID IN THE VOICE CLASS (oldest first):\n' + '\n'.join(said) if said else ''))
+            res, st, reset = generate(cls, beats, 'totext', task, 3, max_output=1600, need_ask=True)
+            if st != 'ok':
+                return fail(st, reset)
+            start = len(beats)
+            beats = beats + res['beats']
+            save_cls(cls, beats, 'از این‌جا صنف با نوشتن ادامه یافت', step=_int(res['data'].get('step'), cls.step or 0), status='active')
+            cls.pos = start
+            db.session.commit()
+            return jsonify(**{'from': start, 'beats': res['beats'], 'action': res['action'], 'step': cls.step or 0})
+        except Exception:
+            db.session.rollback()
+            app.logger.exception('class_to_text failed')
+            return jsonify(error='ادامه با نوشتن ممکن نشد'), 500
+        finally:
+            drop_lease(cls.id)
+
     @app.route('/api/class/<int:cid>/save', methods=['POST'])
     @limiter.limit('120 per minute')
     @login_required

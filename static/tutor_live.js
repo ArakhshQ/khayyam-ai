@@ -77,7 +77,7 @@
         return go();
       });
     }).then(function (s) {
-      if (s.__status !== 200 || !s.value || !s.receipt) { var er = new Error('session ' + s.__status + ': ' + (s.detail || s.error || '')); er.stage = 'session'; er.status = s.__status; er.quota = s.quota || null; er.weekUsedUp = s.week_used_up === true; throw er; }
+      if (s.__status !== 200 || !s.value || !s.receipt) { var er = new Error('session ' + s.__status + ': ' + (s.detail || s.error || '')); er.stage = 'session'; er.status = s.__status; er.quota = s.quota || null; er.weekUsedUp = s.week_used_up === true; er.voiceUsedUp = s.voice_used_up === true; throw er; }
       self.model = s.model || '';
       self.manual = s.manual_turns === true;           // the page decides what counts as the student speaking (noise and echo do not start a reply)
       self.receipt = s.receipt; self.deadline = Number(s.allowance_deadline || 0) * 1000; self.warnAt = Number(s.warning_seconds || 120);

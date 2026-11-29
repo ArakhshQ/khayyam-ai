@@ -15,6 +15,7 @@ import media
 import metering
 
 MAX_LAYERS = 6
+MAX_LABELS = 12
 # A picture takes 10-40 s and holds a web-server thread the whole time. Cap how many run at once per
 # worker so a burst of picture requests can never starve ordinary chat.
 _SLOTS = threading.BoundedSemaphore(int(os.getenv('TOOL_CONCURRENCY', '3')))
@@ -28,8 +29,9 @@ def specs(hints, has_attached_image, has_picture_in_chat=False):
     g = gemini.available()
     layers_schema = {
         'type': 'array', 'maxItems': MAX_LAYERS,
-        'description': 'Text to draw on the picture with Khayyam\'s own Dari-capable renderer. Always use this '
-                       'for any words on the picture, never put words in the image prompt.',
+        'description': 'A title, caption or poem drawn on the picture with Khayyam\'s own Dari-capable renderer. Always use this '
+                       'for words on the picture, never put words in the image prompt. Each layer needs its OWN place (a different preset). '
+                       'NOT for the names of parts of a diagram: use "labels" for those.',
         'items': {'type': 'object', 'properties': {
             'text': {'type': 'string', 'description': 'Exact text, correct spelling. Use \\n for line breaks.'},
             'preset': {'type': 'string', 'enum': list(dari_text.PRESETS), 'description': 'Where and how big.'},
@@ -37,6 +39,14 @@ def specs(hints, has_attached_image, has_picture_in_chat=False):
             'font': {'type': 'string', 'enum': ['vazir', 'amiri'], 'description': 'amiri = classical, for poetry'},
             'band': {'type': 'number', 'description': '0-0.9 darkness of the plate behind the text (default by preset)'},
         }, 'required': ['text']}}
+    labels_schema = {
+        'type': 'array', 'maxItems': MAX_LABELS,
+        'description': 'Names of the parts of a diagram (a cell, the heart, a flower, a map, a machine). Khayyam finds each part on the '
+                       'picture and writes its name beside the picture with a line pointing at it. Use this for every labelled diagram.',
+        'items': {'type': 'object', 'properties': {
+            'text': {'type': 'string', 'description': 'the name to show, in the user\'s language (short: 1-3 words)'},
+            'part': {'type': 'string', 'description': 'what it points at, in plain English, as it looks on the picture (e.g. "nucleus", "mitochondrion")'},
+        }, 'required': ['text', 'part']}}
     if 'image' in hints and g:
         out.append({'type': 'function', 'function': {
             'name': 'generate_image',
@@ -46,7 +56,7 @@ def specs(hints, has_attached_image, has_picture_in_chat=False):
                                                            'composition, colors. No words/letters to be drawn.'},
                 'aspect_ratio': {'type': 'string', 'enum': list(gemini.ASPECTS), 'description': 'Default 1:1'},
                 'quality': {'type': 'string', 'enum': ['standard', 'high'], 'description': 'high = 2K, only when asked'},
-                'text_layers': layers_schema}, 'required': ['prompt']}}})
+                'text_layers': layers_schema, 'labels': labels_schema}, 'required': ['prompt']}}})
         out.append({'type': 'function', 'function': {
             'name': 'edit_image',
             'description': 'Change a picture (the one the user attached, or one made earlier in this chat): '
@@ -64,7 +74,7 @@ def specs(hints, has_attached_image, has_picture_in_chat=False):
                            'fix wording on a picture made earlier: send ALL the layers wanted in the end.',
             'parameters': {'type': 'object', 'properties': {
                 'source': {'type': 'string', 'description': "'attached', 'last' or a media id"},
-                'text_layers': layers_schema}, 'required': ['source', 'text_layers']}}})
+                'text_layers': layers_schema, 'labels': labels_schema}, 'required': ['source']}}})
     if 'search' in hints and g:
         out.append({'type': 'function', 'function': {
             'name': 'web_search',
@@ -90,6 +100,30 @@ def specs(hints, has_attached_image, has_picture_in_chat=False):
 
 
 # ------------------------------------------------------------------------------------------ helpers
+def _labels(raw):
+    out = []
+    for lab in (raw if isinstance(raw, list) else [])[:MAX_LABELS]:
+        if isinstance(lab, dict) and str(lab.get('text') or '').strip() and str(lab.get('part') or '').strip():
+            out.append({'text': str(lab['text']).strip()[:60], 'part': str(lab['part']).strip()[:80]})
+    return out
+
+
+def _place_labels(env, raw, mime, labels, points=None, title=''):
+    """-> (picture with the labels beside it, mime, points used, how many were placed). Finding the parts is one small
+    vision call; when it is not possible the labels are listed under the picture instead (never piled up)."""
+    if points is None:
+        points = {}
+        if gemini.available():
+            try:
+                points = gemini.locate_parts(raw, [l['part'] for l in labels], mime)
+            except Exception as exc:
+                if env.log:
+                    env.log.warning('locate_parts failed: %s', exc)
+                points = {}
+    out, out_mime, placed = dari_text.label_diagram(raw, labels, points, title=title)
+    return out, out_mime, points, len(placed)
+
+
 def _layers(raw):
     out = []
     for lay in (raw if isinstance(raw, list) else [])[:MAX_LAYERS]:
@@ -108,7 +142,17 @@ def _layers(raw):
         except (TypeError, ValueError):
             pass
         out.append(item)
-    return out
+    # two layers in the same place would be drawn on top of each other (unreadable): put their lines together instead
+    merged, at = [], {}
+    for item in out:
+        where = item.get('preset') or dari_text.DEFAULT_PRESET
+        if where in at:
+            first = merged[at[where]]
+            first['text'] = (first['text'] + '\n' + item['text'])[:500]
+        else:
+            at[where] = len(merged)
+            merged.append(item)
+    return merged
 
 
 class Env:
@@ -160,12 +204,22 @@ def _save_image(env, raw, mime, name, meta, hidden=False):
     return mid
 
 
-def _finish_image(env, raw, mime, prompt, layers, label):
-    """Optionally draw the text layers; store the picture(s); return the visible media id."""
+def _finish_image(env, raw, mime, prompt, layers, label, labels=None, points=None, info=None):
+    """Optionally draw the labels and the text layers; store the picture(s); return the visible media id."""
     meta = {'prompt': prompt[:600], 'label': label}
-    if layers:
+    if layers or labels:
         base_id = _save_image(env, raw, mime, 'base', {'role': 'base'}, hidden=True)
-        out, out_mime = dari_text.overlay_text(raw, layers)
+        out, out_mime = raw, mime
+        draw = layers
+        if labels:                                # a title goes into the white band above the labelled picture
+            title = next((l['text'] for l in layers or [] if (l.get('preset') or dari_text.DEFAULT_PRESET).startswith('title')), '')
+            draw = [l for l in layers or [] if not (title and l['text'] == title)]
+            out, out_mime, points, n = _place_labels(env, raw, mime, labels, points, title=title)
+            meta.update(labels=labels, points={str(k): list(v) for k, v in points.items()})
+            if info is not None:
+                info['labels_placed'], info['labels_total'] = n, len(labels)
+        if draw:
+            out, out_mime = dari_text.overlay_text(out, draw)
         meta.update(base=base_id, layers=layers)
         mid = _save_image(env, out, out_mime, 'khayyam-image', meta)
     else:
@@ -219,17 +273,23 @@ def t_generate_image(env, a):
     if not gemini.available():
         return {'ok': False, 'error': 'failed', 'message': 'Image creation is not set up on this server.'}
     layers = _layers(a.get('text_layers'))
+    labels = _labels(a.get('labels'))
     full = prompt + '\n\n' + (dari_text.composition_hint(layers) if layers else
                               'Do not draw any letters or words in the picture unless the description needs a sign.')
+    if labels:
+        full += (' This is a diagram whose parts will be named afterwards beside the picture: draw every part clearly and fully visible, '
+                 'on a plain white background, with NO letters, words, numbers, label lines, leader lines, arrows or callouts.')
 
     # HD (2K) only when asked AND the plan still has HD pictures this month; otherwise a normal picture.
     hd = a.get('quality') == 'high' and metering.hd_left(env.db, env.uid, env.plan)
 
     def work():
         mime, raw = gemini.generate_image(full, (), a.get('aspect_ratio') or '1:1', '2K' if hd else '1K')
-        mid = _finish_image(env, raw, mime, prompt, layers, 'generated')
-        res = {'ok': True, 'media_id': mid, 'text_drawn_by_khayyam': bool(layers),
+        info = {}
+        mid = _finish_image(env, raw, mime, prompt, layers, 'generated', labels=labels, info=info)
+        res = {'ok': True, 'media_id': mid, 'text_drawn_by_khayyam': bool(layers or labels),
                'note': 'The picture is shown to the user automatically below your message.'}
+        _label_note(res, info)
         if a.get('quality') == 'high' and not hd:
             res['note'] += (' It was made in standard quality because HD pictures are not part of this '
                             "plan (or this month's HD pictures are used up). Mention it briefly, only if relevant.")
@@ -252,14 +312,18 @@ def t_edit_image(env, a):
         if base and base['owner_key'] == env.owner:
             mime, raw, keep = base['mime'], base['data'], row['meta']['layers']
     final_layers = layers or keep
+    labels = _labels(a.get('labels')) or (row['meta'].get('labels') if row and isinstance(row['meta'].get('labels'), list) else [])
     full = instruction + '\n\nKeep everything not mentioned unchanged. ' + (
         dari_text.composition_hint(final_layers) if final_layers else 'Do not add any new letters or words.')
 
     def work():
         out_mime, out = gemini.generate_image(full, [(mime, raw)], _same_aspect(raw), '1K')
-        mid = _finish_image(env, out, out_mime, instruction, final_layers, 'edited')
-        return {'ok': True, 'media_id': mid, 'text_kept_or_redrawn': bool(final_layers),
-                'note': 'The edited picture is shown to the user automatically.'}
+        info = {}
+        mid = _finish_image(env, out, out_mime, instruction, final_layers, 'edited', labels=labels, info=info)
+        res = {'ok': True, 'media_id': mid, 'text_kept_or_redrawn': bool(final_layers or labels),
+               'note': 'The edited picture is shown to the user automatically.'}
+        _label_note(res, info)
+        return res
     return _guarded(env, 'image', instruction[:100], work)
 
 
@@ -276,21 +340,39 @@ def _same_aspect(raw):
 
 def t_add_text(env, a):
     layers = _layers(a.get('text_layers'))
-    if not layers:
+    labels = _labels(a.get('labels'))
+    if not layers and not labels:
         return {'ok': False, 'error': 'failed', 'message': 'No text given.'}
     src = _resolve_source(env, a.get('source'))
     if not src:
         return {'ok': False, 'error': 'failed', 'message': 'No picture was found. Ask the user to attach one.'}
     mime, raw, row = src
+    points = None
     if row and row['meta'].get('base'):
         base = media.get(env.db, row['meta']['base'])
         if base and base['owner_key'] == env.owner:
             mime, raw = base['mime'], base['data']          # always redraw on the clean picture: no doubled text
+            old = row['meta'].get('labels')
+            if not labels and isinstance(old, list):      # only the text changed: keep the labels where they were
+                labels = old
+                try:
+                    points = {int(k): tuple(v) for k, v in (row['meta'].get('points') or {}).items()}
+                except (TypeError, ValueError):
+                    points = None
 
     def work():
-        mid = _finish_image(env, raw, mime, 'text overlay', layers, 'text')
-        return {'ok': True, 'media_id': mid, 'note': 'The picture with the text is shown automatically.'}
+        info = {}
+        mid = _finish_image(env, raw, mime, 'text overlay', layers, 'text', labels=labels, points=points, info=info)
+        res = {'ok': True, 'media_id': mid, 'note': 'The picture with the text is shown automatically.'}
+        _label_note(res, info)
+        return res
     return _guarded(env, 'overlay', 'text', work)
+
+
+def _label_note(res, info):
+    if 'labels_total' in info and info['labels_placed'] < info['labels_total']:
+        res['labels'] = ('%d of %d labels point at their part; the others could not be found on the picture and are listed under it. '
+                         'Say so briefly if it matters.' % (info['labels_placed'], info['labels_total']))
 
 
 def t_web_search(env, a):

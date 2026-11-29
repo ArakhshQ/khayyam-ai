@@ -58,6 +58,53 @@ def voice_usd_cap(plan):
     except (ValueError, TypeError):
         pass
     return cap
+
+# ---------------------------------------------------------------------------------------------
+# TWO SEPARATE VOICE ALLOWANCES
+# Class voice (the live tutor) and chat voice (talking in the chat, dictation, read-aloud) are separate budgets, so using
+# one up never stops the other. Class voice follows the Tutor plan and comes in four weekly parts (WEEKLY VOICE ALLOWANCE
+# below); chat voice follows the Chat plan and has a daily limit as well as a monthly one.
+# For the four chat plans the old single amount (VOICE_USD_CAPS) is split between the two, so the most a user can cost is
+# the same as before; Tutor Pro keeps its whole $35 for classes. Override one plan with TUTOR_VOICE_USD_CAPS_JSON,
+# CHAT_VOICE_USD_CAPS_JSON or CHAT_VOICE_USD_DAILY_CAPS_JSON, e.g. {"pro": 5}.
+TUTOR_VOICE_USD_CAPS = {'free': .40, 'basic': 1.50, 'pro': 4.0, 'premium': 6.0, 'tutor_pro': 35.0}
+CHAT_VOICE_USD_CAPS = {'free': .60, 'basic': 2.50, 'pro': 6.0, 'premium': 9.0}
+CHAT_VOICE_USD_DAILY_CAPS = {'free': .15, 'basic': .50, 'pro': 1.20, 'premium': 1.80}
+VOICE_POOLS = ('tutor', 'chat')
+
+
+def voice_pool_of(mode):
+    """Which allowance a voice use spends: the live class -> 'tutor'; chat voice, dictation and read-aloud -> 'chat'."""
+    return 'tutor' if mode == 'class' else 'chat'
+
+
+def voice_pool_tier(user, pool):
+    return tutor_tier(user) if pool == 'tutor' else chat_plan(user)
+
+
+def _cap_override(env, plan, cap, zero_is_none=False):
+    import json
+    try:
+        extra = json.loads(os.getenv(env, '') or '{}')
+        if isinstance(extra, dict) and plan in extra:
+            return None if (zero_is_none and extra[plan] in (None, 0, '0')) else float(extra[plan])
+    except (ValueError, TypeError):
+        pass
+    return cap
+
+
+def voice_pool_caps(pool, plan):
+    """-> (monthly USD, daily USD or None) of one allowance for one plan."""
+    if pool == 'tutor':
+        return _cap_override('TUTOR_VOICE_USD_CAPS_JSON', plan, TUTOR_VOICE_USD_CAPS.get(plan, TUTOR_VOICE_USD_CAPS['free'])), None
+    month = _cap_override('CHAT_VOICE_USD_CAPS_JSON', plan, CHAT_VOICE_USD_CAPS.get(plan, CHAT_VOICE_USD_CAPS['free']))
+    day = _cap_override('CHAT_VOICE_USD_DAILY_CAPS_JSON', plan, CHAT_VOICE_USD_DAILY_CAPS.get(plan, CHAT_VOICE_USD_DAILY_CAPS['free']), zero_is_none=True)
+    return month, day
+
+
+_POOL_SQL = {'tutor': " AND mode='class'", 'chat': " AND (mode IS NULL OR mode<>'class')"}
+
+
 # Separate monthly API cost ceilings in USD, NOT token counts; adjust only with evidence.
 USD_CAPS = {'free': {'chat': 1.50, 'tutor': .70},
             'basic': {'chat': 3.0, 'tutor': 1.50},
@@ -679,11 +726,11 @@ def settle_live_floor(db, sid, uid, day, model, seconds, mode=None):
     return int(row[0] or 0)
 
 
-def voice_cost_for_user(db, uid):
-    """(today_micro, month_micro) of voice, for one user."""
+def voice_cost_for_user(db, uid, pool=None):
+    """(today_micro, month_micro) of voice, for one user: of one allowance ('tutor' or 'chat'), or of both (None)."""
     day = utc_now().strftime('%Y-%m-%d')
     r = db.session.execute(text('''SELECT COALESCE(SUM(CASE WHEN usage_day=:d THEN micro ELSE 0 END),0),
-        COALESCE(SUM(micro),0) FROM voice_usage WHERE user_id=:u AND usage_day LIKE :m'''),
+        COALESCE(SUM(micro),0) FROM voice_usage WHERE user_id=:u AND usage_day LIKE :m''' + _POOL_SQL.get(pool, '')),
         {'u': uid, 'd': day, 'm': day[:7] + '%'}).first()
     return int(r[0] or 0), int(r[1] or 0)
 
@@ -728,7 +775,7 @@ def voice_recent(db, limit=40):
 # =============================================================================================
 # WEEKLY VOICE ALLOWANCE
 # =============================================================================================
-# The month's voice dollars are split into four weeks, so a student can never use the whole month in a few days and then
+# The month's CLASS voice dollars (the Tutor allowance) are split into four weeks, so a student can never use the whole month in a few days and then
 # wait three weeks. Weeks are fixed parts of the calendar month (UTC): days 1-7, 8-14, 15-21 and 22 to the end.
 # A week's allowance does not carry over. When it is used up, the student may move half of NEXT week's allowance into
 # this week (twice at most, which is all of next week); next week then has that much less. The month's total never grows.
@@ -783,10 +830,10 @@ def voice_week_status(db, uid, plan, now=None):
     {'week','limit','used','left','pct_used','resets_at','borrowed','can_borrow','borrow_micro','next_limit','base'}"""
     now = now or utc_now()
     month, w, start, end, resets = voice_week_bounds(now)
-    base = int(round(voice_usd_cap(plan) * 1e6 / VOICE_WEEKS))
+    base = int(round(voice_pool_caps('tutor', plan)[0] * 1e6 / VOICE_WEEKS))      # class voice only (chat voice has its own daily limit)
     into = _borrowed(db, uid, month)
     limit = base + into.get(w, 0) - into.get(w - 1, 0)
-    used = int(db.session.execute(text('SELECT COALESCE(SUM(micro),0) FROM voice_usage WHERE user_id=:u AND usage_day>=:a AND usage_day<:b'),
+    used = int(db.session.execute(text("SELECT COALESCE(SUM(micro),0) FROM voice_usage WHERE user_id=:u AND usage_day>=:a AND usage_day<:b AND mode='class'"),
                                   {'u': uid, 'a': start, 'b': end}).scalar() or 0)
     left = max(0, limit - used)
     chunk = int(base / BORROW_PARTS)

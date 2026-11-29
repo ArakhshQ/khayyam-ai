@@ -11,7 +11,7 @@
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/khayyam.css?v=20261131">
   <link rel="stylesheet" href="/static/chat.css?v=20261020">
-  <link rel="stylesheet" href="/static/tutor.css?v=20261201">
+  <link rel="stylesheet" href="/static/tutor.css?v=20261202">
 </head>
 <body class="app on-light tutor-page">
 
@@ -96,6 +96,7 @@
     <div class="chat-top class-top">
       <button class="icon-btn" type="button" onclick="toggleSidebar()" aria-label="درس‌ها"><svg><use href="#i-menu"/></svg></button>
       <span class="chat-title" id="lesson-title">صنف درس</span>
+      <span class="mode-pill" id="text-mode" hidden title="صدای صنف فعلاً تمام شده است؛ استاد می‌نویسد و شما بنویسید">صنف نوشتاری</span>
       <span class="spacer"></span>
       <button type="button" class="icon-btn top-act top-mic" id="top-mic" onclick="voiceSoon()" aria-label="میکروفون" title="روشن یا خاموش کردن میکروفون"><svg><use href="#i-mic"/></svg></button>
       <button type="button" class="icon-btn top-act" id="top-hand" onclick="raiseHand()" aria-label="دست بالا" title="دست بالا"><svg><use href="#i-hand"/></svg></button>
@@ -233,7 +234,7 @@
 <script src="/static/board_student.js?v=20261131"></script>
 <script>window.__LIVE_VOICE = {{ "true" if live_voice else "false" }};</script>
 <script src="/static/realtime_ws.js?v=20261131"></script>
-<script src="/static/tutor_live.js?v=20261201"></script>
-<script src="/static/tutor.js?v=20261201"></script>
+<script src="/static/tutor_live.js?v=20261202"></script>
+<script src="/static/tutor.js?v=20261202"></script>
 </body>
 </html>

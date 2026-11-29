@@ -40,7 +40,7 @@ from metering import (VOICE_PLANS, voice_usd_cap, voice_usd_daily_cap, SESSION_M
     tutor_plan as active_tutor_plan, tutor_tier as active_tutor_tier,
     voice_tier as active_voice_tier, usd_micro, recent_requests,
     record_voice_usage, voice_cost_for_user, cost_history, voice_recent, transcribe_cost_micro, TTS_PER_MIN,
-    voice_week_status, voice_borrow)
+    voice_week_status, voice_borrow, voice_pool_of, voice_pool_tier, voice_pool_caps)
 
 load_dotenv()
 
@@ -3845,18 +3845,22 @@ def _voice_quota_reconcile(uid,day,now):
        {'uid':uid,'day':day,'month':day[:7]+'%'}).mappings().first()
     return int(result['used_day']),int(result['used_month'])
 
-def _voice_snapshot_locked(uid,now):
+def _voice_snapshot_locked(uid,now,pool='tutor'):
+    """What is left of ONE voice allowance: 'tutor' (the live class: weekly parts of the Tutor plan's month) or 'chat'
+    (chat voice, dictation, read-aloud: the Chat plan's day and month). The two never block each other."""
+    pool='chat' if pool=='chat' else 'tutor'
     day=now.date().isoformat()
     _voice_quota_lock(uid,day)
     used_day,used_month=_voice_quota_reconcile(uid,day,now)
-    profile=VOICE_PLANS[active_voice_tier(db.session.get(User,uid))]
+    user=db.session.get(User,uid)
+    profile=VOICE_PLANS[active_voice_tier(user)]          # seconds: a loose safety net only; the dollars below decide
     daily=max(0,profile['daily']-used_day)
     monthly=max(0,profile['monthly']-used_month)
-    tier=active_voice_tier(db.session.get(User,uid))
-    usd_cap=voice_usd_cap(tier); day_cap=voice_usd_daily_cap(tier)
+    tier=voice_pool_tier(user,pool)
+    usd_cap,day_cap=voice_pool_caps(pool,tier)
     cost_ok=True
     try:
-        used_today_m,used_month_m=voice_cost_for_user(db,uid)
+        used_today_m,used_month_m=voice_cost_for_user(db,uid,pool)
         usd_used=used_month_m/1e6; usd_today=used_today_m/1e6
     except Exception:
         # FAIL CLOSED: if the money counter cannot be read we cannot know what is safe, so no new paid voice.
@@ -3867,14 +3871,14 @@ def _voice_snapshot_locked(uid,now):
     # This week's share of the month (with what was borrowed from next week). FAIL CLOSED like the month.
     week=None
     try:
-        if cost_ok:
+        if cost_ok and pool=='tutor':
             week=voice_week_status(db,uid,tier,now)
     except Exception:
         app.logger.exception('voice week lookup failed: refusing new voice until it works again')
         db.session.rollback(); cost_ok=False; usd_left=0.0
     week_left=None if week is None else week['left']/1e6
     if usd_left<=0 or (day_left is not None and day_left<=0) or (week_left is not None and week_left<=0): monthly=0         # a dollar ceiling is reached
-    return {'plan':active_voice_tier(db.session.get(User,uid)),
+    return {'plan':tier,'pool':pool,
       'usd_cap':usd_cap,'usd_used':round(usd_used,4),'usd_left':round(usd_left,4),
       'usd_day_cap':day_cap,'usd_day_left':None if day_left is None else round(day_left,4),'cost_check_ok':cost_ok,
       'week':None if week is None else {'n':week['week'],'pct_used':week['pct_used'],'resets_at':week['resets_at'],
@@ -3886,10 +3890,10 @@ def _voice_snapshot_locked(uid,now):
       'remaining_seconds':min(daily,monthly),
       'warning_seconds':VOICE_WARNING_SECONDS,'reset_timezone':'UTC'}
 
-def _voice_quota_snapshot(uid):
+def _voice_quota_snapshot(uid,pool='tutor'):
     _ensure_voice_quota_storage()
     try:
-        result=_voice_snapshot_locked(uid,_voice_now())
+        result=_voice_snapshot_locked(uid,_voice_now(),pool)
         db.session.commit(); return result
     except Exception:
         db.session.rollback();raise
@@ -3915,10 +3919,10 @@ def _close_stale_live_sessions(uid,now):
             db.session.rollback()
     return closed,fresh
 
-def _reserve_voice_seconds(uid,seconds,kind='live'):
+def _reserve_voice_seconds(uid,seconds,kind='live',pool='chat'):
     _ensure_voice_quota_storage()
     try:
-        now=_voice_now();quota=_voice_snapshot_locked(uid,now)
+        now=_voice_now();quota=_voice_snapshot_locked(uid,now,pool)
         seconds=int(seconds)
         if breaker_open(db):
             db.session.rollback(); return None,quota
@@ -3927,7 +3931,7 @@ def _reserve_voice_seconds(uid,seconds,kind='live'):
             if fresh:
                 db.session.rollback();return None,quota
             if closed:
-                quota=_voice_snapshot_locked(uid,now)
+                quota=_voice_snapshot_locked(uid,now,pool)
         if seconds<1 or seconds>3600 or quota['remaining_seconds']<seconds:
             db.session.rollback(); return None,quota
         sid=str(uuid.uuid4())
@@ -3972,7 +3976,7 @@ def voice_quota_status():
     if not current_user.email_verified:
         return jsonify(error="Email verification required"), 403
     try:
-        return jsonify(_voice_quota_snapshot(current_user.id))
+        return jsonify(_voice_quota_snapshot(current_user.id, "chat" if request.args.get("pool") == "chat" else "tutor"))
     except Exception:
         app.logger.exception("Voice quota status failed")
         return jsonify(error="Voice allowance temporarily unavailable"), 503
@@ -3994,7 +3998,7 @@ def voice_borrow_next_week():
         _ensure_voice_quota_storage()
         now = _voice_now()
         _voice_quota_lock(current_user.id, now.date().isoformat())          # one borrow at a time per student
-        ok, st, why = voice_borrow(db, current_user.id, active_voice_tier(current_user), now)
+        ok, st, why = voice_borrow(db, current_user.id, voice_pool_tier(current_user, "tutor"), now)
         db.session.commit()
         if not ok:
             msg = {"last_week": "این آخرین هفتهٔ ماه است؛ سهمیهٔ تازه با ماه بعد می‌آید.",
@@ -4037,13 +4041,15 @@ def voice_usage_report():
         try:
             # How long can this session still run before a dollar cap (the day's or the month's) is used up?
             # The cost per minute grows as a class gets longer, so the average so far is padded by 50%.
-            tier = active_voice_tier(current_user)
-            today_m, month_m = voice_cost_for_user(db, current_user.id)
-            left = max(0, int(voice_usd_cap(tier) * 1e6) - month_m)
-            dcap = voice_usd_daily_cap(tier)
+            pool = voice_pool_of(receipt.get("mode"))
+            tier = voice_pool_tier(current_user, pool)
+            mcap, dcap = voice_pool_caps(pool, tier)
+            today_m, month_m = voice_cost_for_user(db, current_user.id, pool)
+            left = max(0, int(mcap * 1e6) - month_m)
             if dcap is not None:
                 left = min(left, max(0, int(dcap * 1e6) - today_m))
-            left = min(left, voice_week_status(db, current_user.id, tier)["left"])      # this week's share
+            if pool == "tutor":
+                left = min(left, voice_week_status(db, current_user.id, tier)["left"])      # this week's share
             if left <= 0:
                 out["cap_seconds"] = 0
             elif micro > 0 and elapsed >= 30:
@@ -4125,7 +4131,8 @@ def create_live_voice_session():
         _ensure_voice_quota_storage()
         _close_stale_live_sessions(current_user.id, _voice_now())      # a leftover session must not look like "allowance used up"
         db.session.commit()
-        quota = _voice_quota_snapshot(current_user.id)
+        pool = voice_pool_of(mode)                                     # class voice and chat voice are separate allowances
+        quota = _voice_quota_snapshot(current_user.id, pool)
     except Exception:
         return jsonify(error="Voice allowance temporarily unavailable"), 503
     if not quota.get("cost_check_ok", True):
@@ -4135,11 +4142,11 @@ def create_live_voice_session():
         return jsonify(error="Voice is paused for today. Try again after 00:00 UTC."), 503
     if quota["remaining_seconds"] <= 0:
         wk = quota.get("week") or {}
-        why = "Voice allowance for this month is used up." if quota.get("usd_left", 1) <= 0 else \
-              ("Today's voice allowance is used up. Try again after 00:00 UTC." if (quota.get("usd_day_left") is not None and quota["usd_day_left"] <= 0)
+        why = ("سهمیهٔ صدای صنف این ماه تمام شد." if pool == "tutor" else "سهمیهٔ صدای گفتگو در این ماه تمام شد.") if quota.get("usd_left", 1) <= 0 else \
+              ("سهمیهٔ صدای گفتگوی امروز تمام شد؛ فردا دوباره باز می‌شود. نوشتن همچنان کار می‌کند." if (quota.get("usd_day_left") is not None and quota["usd_day_left"] <= 0)
                else ("سهمیهٔ صدای این هفته تمام شد." + (" می‌توانید نیمی از سهمیهٔ هفتهٔ بعد را حالا استفاده کنید." if wk.get("can_borrow") else "")
                      if wk and wk.get("left_usd", 1) <= 0 else "Daily voice allowance exhausted. Try again after 00:00 UTC."))
-        return jsonify(error=why, quota=quota, week_used_up=bool(wk and wk.get("left_usd", 1) <= 0)), 429
+        return jsonify(error=why, quota=quota, pool=pool, voice_used_up=True, week_used_up=bool(wk and wk.get("left_usd", 1) <= 0)), 429
 
     import urllib.request
     import urllib.error
@@ -4213,9 +4220,10 @@ def create_live_voice_session():
         now=_voice_now()
         session_id,quota=_reserve_voice_seconds(current_user.id,
             min(VOICE_PLANS[active_voice_tier(current_user)]['daily'], SESSION_MAX_SECONDS,
-                quota['remaining_seconds']),kind='live')
+                quota['remaining_seconds']),kind='live',pool=pool)
         if not session_id:
-            return jsonify(error='Voice allowance exhausted or another session active',quota=quota),429
+            return jsonify(error='Voice allowance exhausted or another session active',quota=quota,pool=pool,
+                           voice_used_up=quota.get('remaining_seconds',0)<=0),429
         try:
             db.session.execute(sql_text('''INSERT INTO voice_save_sessions
                 (session_id,user_id,mode,conversation_id)
