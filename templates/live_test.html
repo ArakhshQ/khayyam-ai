@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <title>آزمایش GPT-Live — خیام</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/fonts.css?v=20261020">
+  <script src="/static/main.js?v=20261131"></script>
+  <style>
+    :root { --bg: #f6f2e7; --card: #fffdf8; --ink: #10261f; --soft: #4d5f57; --line: #e2d9c1; --accent: #0f5c49; --warn: #b4532a; --ok: #2f8a4f; color-scheme: light; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.6 Vazirmatn, system-ui, sans-serif; }
+    header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px max(16px, env(safe-area-inset-left, 0px)); background: #0b2e25; color: #f4efe1; }
+    header h1 { margin: 0; font-size: 17px; }
+    header a { color: #e2c06e; text-decoration: none; font-size: 13px; }
+    .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; padding: 12px max(16px, env(safe-area-inset-left, 0px)); background: var(--card); border-bottom: 1px solid var(--line); }
+    .bar label { display: grid; gap: 3px; font-size: 12px; color: var(--soft); }
+    .bar select, .bar input { font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); min-width: 0; }
+    .bar input#topic { width: 220px; max-width: 60vw; }
+    .btn { font: inherit; font-weight: 700; border: 0; border-radius: 10px; padding: 8px 16px; cursor: pointer; background: var(--accent); color: #fff; }
+    .btn.stop { background: var(--warn); }
+    .btn.ghost { background: transparent; color: var(--ink); border: 1px solid var(--line); font-weight: 500; }
+    .btn[disabled] { opacity: .5; cursor: default; }
+    #status { font-weight: 700; padding: 4px 10px; border-radius: 999px; background: #eee6d2; }
+    #status.live { background: #d8f0e0; color: var(--ok); } #status.err { background: #f8dcd2; color: var(--warn); }
+    main { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 12px; padding: 12px max(16px, env(safe-area-inset-left, 0px)); }
+    @media (max-width: 900px) { main { grid-template-columns: minmax(0, 1fr); } }
+    .stage { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px; min-width: 0; }
+    #board { width: 100%; aspect-ratio: 16 / 10; display: flex; align-items: center; justify-content: center; }
+    @media (max-width: 640px) { #board { aspect-ratio: 3 / 4.2; } }
+    .kb-wrap { position: relative; isolation: isolate; border-radius: 10px; background: #fdfdfb; box-shadow: 0 0 0 1px rgba(31,42,55,.10), 0 0 0 5px #eef0f2; }
+    .kb-wrap canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; border-radius: 10px; }
+    .side { display: grid; gap: 12px; align-content: start; min-width: 0; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; min-width: 0; }
+    .card h2 { margin: 0 0 6px; font-size: 14px; }
+    #talk { max-height: 300px; overflow: auto; display: grid; gap: 6px; }
+    .msg { padding: 6px 10px; border-radius: 10px; font-family: Amiri, Vazirmatn, serif; font-size: 16px; line-height: 1.6; }
+    .msg.stu { background: #eef4fb; } .msg.ai { background: #eef8f1; }
+    .msg small { display: block; font-family: Vazirmatn, sans-serif; font-size: 11px; color: var(--soft); }
+    table.stats { width: 100%; border-collapse: collapse; font-size: 13px; }
+    table.stats td { padding: 3px 0; border-bottom: 1px dashed var(--line); }
+    table.stats td:last-child { text-align: left; direction: ltr; font-variant-numeric: tabular-nums; font-weight: 600; }
+    #log { direction: ltr; text-align: left; font: 11.5px/1.5 ui-monospace, Menlo, monospace; max-height: 260px; overflow: auto; white-space: pre-wrap; word-break: break-word; background: #fbf8f0; border-radius: 8px; padding: 6px; }
+    .row { display: flex; gap: 6px; flex-wrap: wrap; }
+    #typed { flex: 1; min-width: 0; font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; }
+    .note { color: var(--soft); font-size: 12.5px; margin: 6px 0 0; }
+  </style>
+</head>
+<body>
+  <header><h1>آزمایش صنف با GPT-Live</h1><a href="/admin">← پنل ادمین</a></header>
+  <div class="bar">
+    <label>مغز (مدل پشتیبان)
+      <select id="backend">{% for b in backends %}<option value="{{ b }}">{{ b }}</option>{% endfor %}</select></label>
+    <label>فکر کردن
+      <select id="effort">{% for e in efforts %}<option value="{{ e }}">{{ e }}</option>{% endfor %}</select></label>
+    <label>صدا
+      <select id="voice">{% for v in voices %}<option value="{{ v }}">{{ v }}</option>{% endfor %}</select></label>
+    <label>موضوع (اختیاری)
+      <input id="topic" placeholder="مثلاً: جاذبه، حجره، کسرها"></label>
+    <button class="btn" id="start">شروع صنف</button>
+    <button class="btn stop" id="stop" disabled>پایان</button>
+    <button class="btn ghost" id="mute" disabled>بی‌صدا</button>
+    <span id="status">آماده</span>
+  </div>
+  <main>
+    <section class="stage">
+      <div id="board"></div>
+      <div class="row" style="margin-top:8px">
+        <input id="typed" placeholder="یا اینجا بنویسید (بدون میکروفون آزمایش کنید)…" disabled>
+        <button class="btn ghost" id="send" disabled>بفرست</button>
+      </div>
+      <p class="note">هر صنف آزمایشی حداکثر {{ max_min }} دقیقه است و بعد از ۳ دقیقه سکوت خودش بسته می‌شود. هزینه در «هزینهٔ کاربران» ثبت می‌شود.{% if not gemini %} ساختن تصویر خاموش است (GEMINI_API_KEY).{% endif %}</p>
+    </section>
+    <aside class="side">
+      <div class="card"><h2>گفتگو</h2><div id="talk"></div></div>
+      <div class="card"><h2>کارکرد و هزینه</h2>
+        <table class="stats">
+          <tr><td>زمان</td><td id="s-time">0:00</td></tr>
+          <tr><td>صدای GPT-Live</td><td id="s-voice">$0.000</td></tr>
+          <tr><td>مغز (توکن‌ها)</td><td id="s-brain">$0.000</td></tr>
+          <tr><td>جمع / در دقیقه</td><td id="s-total">$0.000 · $0.000/min</td></tr>
+          <tr><td>واگذاری به مغز</td><td id="s-deleg">0</td></tr>
+          <tr><td>تا اولین نقاشی (میانگین)</td><td id="s-lat">–</td></tr>
+          <tr><td>تا جواب کامل مغز (میانگین)</td><td id="s-done">–</td></tr>
+          <tr><td>تخته: موفق / خطا</td><td id="s-board">0 / 0</td></tr>
+          <tr><td>توکن: ورودی / کش / خروجی</td><td id="s-tok">0 / 0 / 0</td></tr>
+          <tr><td>پُر بودن حافظهٔ گفتگو</td><td id="s-ctx">–</td></tr>
+        </table>
+      </div>
+      <div class="card"><h2>رویدادها <button class="btn ghost" id="copy" style="padding:2px 8px;font-size:12px">کپی</button></h2><div id="log"></div></div>
+    </aside>
+  </main>
+  <script>window.LIVE_TEST = { maxMin: {{ max_min }}, gemini: {{ 'true' if gemini else 'false' }} };</script>
+  <script src="/static/board_core.js?v=20261131"></script>
+  <script src="/static/board_math.js?v=20261131"></script>
+  <script src="/static/board_art.js?v=20261204"></script>
+  <script src="/static/board_model.js?v=20261204"></script>
+  <script src="/static/board.js?v=20261204"></script>
+  <script src="/static/live_test.js?v=20261204"></script>
+</body>
+</html>

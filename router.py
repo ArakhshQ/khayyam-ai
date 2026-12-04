@@ -17,14 +17,21 @@ import re
 # ----------------------------------------------------------------------------
 # Tunables
 # ----------------------------------------------------------------------------
-# Preference order of model classes per intent. Classes: nano, mini, full, oss.
-# A plan only has the classes listed in its PLAN_CONFIG; missing ones are skipped,
-# and anything not listed here is tried afterwards (so a user never gets "no model"
-# just because the preferred class is exhausted).
+# Preference order of model classes per intent. Classes: small (gpt-6-luna), mid (gpt-6.1-terra), big (gpt-6.1-sol),
+# nano, mini, full (gpt-5.4 family), oss. The cheapest model that does the job well comes first: short everyday
+# messages -> small, ordinary questions -> mid, hard problems (maths, code, long writing, documents) -> big.
+# A plan only has the classes listed in its PLAN_CONFIG; missing ones are skipped, and anything not listed here is
+# tried afterwards (so a user never gets "no model" just because the preferred class is exhausted or fails).
 ROUTING = {
-    'simple':   ['mini', 'nano', 'full', 'oss'],
-    'standard': ['mini', 'nano', 'full', 'oss'],
-    'complex':  ['full', 'mini', 'nano', 'oss'],
+    'simple':   ['small', 'mini', 'mid', 'nano', 'full', 'big', 'oss'],
+    'standard': ['mid', 'mini', 'small', 'nano', 'full', 'big', 'oss'],
+    'complex':  ['big', 'full', 'mid', 'mini', 'small', 'nano', 'oss'],
+}
+# Written classes (JSON lessons) keep their tested order until the new models are checked there.
+TUTOR_ROUTING = {
+    'simple':   ['mini', 'nano', 'full', 'mid', 'small', 'big', 'oss'],
+    'standard': ['mini', 'nano', 'full', 'mid', 'small', 'big', 'oss'],
+    'complex':  ['full', 'mini', 'nano', 'big', 'mid', 'small', 'oss'],
 }
 
 # Max answer tokens per intent (hard cap sent to the provider).
@@ -208,6 +215,12 @@ def model_class(model):
     m = str(model)
     if m.startswith('openai/gpt-oss'):
         return 'oss'
+    if 'luna' in m:
+        return 'small'
+    if 'terra' in m:
+        return 'mid'
+    if '-sol' in m:
+        return 'big'
     if m.endswith('-nano') or '-nano' in m:
         return 'nano'
     if m.endswith('-mini') or '-mini' in m:
@@ -215,17 +228,46 @@ def model_class(model):
     return 'full'
 
 
-def order_options(config, level):
+def order_options(config, level, routing=None):
     """config = PLAN_CONFIG[plan] style list. Returns options sorted by preference for
-    `level`, each carrying its ORIGINAL tier number so token windows stay consistent."""
-    pref = ROUTING.get(level) or ROUTING['standard']
+    `level`, each carrying its ORIGINAL tier number so token windows stay consistent.
+    Models that failed as missing a moment ago are left out for a while (see model_unavailable)."""
+    routing = routing or ROUTING
+    pref = routing.get(level) or routing['standard']
     rank = {c: i for i, c in enumerate(pref)}
     indexed = []
     for index, spec in enumerate(config):
         indexed.append((rank.get(model_class(spec['model']), 99), index, spec))
     indexed.sort(key=lambda t: (t[0], t[1]))
     return [{'model': spec['model'], 'limit': spec['limit'], 'reset': spec['reset'],
-             'tier': index + 1} for _, index, spec in indexed]
+             'tier': index + 1} for _, index, spec in indexed if not model_unavailable(spec['model'])]
+
+
+# A model the provider says does not exist (or is not open to this account) is skipped for a while, so every
+# message does not first wait for the same failure. Only clear "no such model" errors count; anything else retries.
+_UNAVAILABLE = {}
+UNAVAILABLE_SECONDS = int(os.getenv('ROUTER_MODEL_COOLDOWN', '900'))
+
+
+def mark_unavailable(model, exc):
+    import time as _t
+    t = str(exc).lower()
+    if any(k in t for k in ('model_not_found', 'does not exist', 'not have access to model', 'unsupported model',
+                            'invalid model', 'no such model', 'model not found')):
+        _UNAVAILABLE[str(model)] = _t.time() + UNAVAILABLE_SECONDS
+        return True
+    return False
+
+
+def model_unavailable(model):
+    import time as _t
+    until = _UNAVAILABLE.get(str(model))
+    if not until:
+        return False
+    if until < _t.time():
+        _UNAVAILABLE.pop(str(model), None)
+        return False
+    return True
 
 
 # ----------------------------------------------------------------------------

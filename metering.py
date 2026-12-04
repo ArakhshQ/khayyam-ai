@@ -116,6 +116,8 @@ TOKEN_RATES = {
     'gpt-5.4-mini': (.75, 4.50), 'gpt-5.4-nano': (.20, 1.25),
     'gpt-5.4': (2.50, 15.0), 'openai/gpt-oss-20b': (.075, .30),
     'openai/gpt-oss-120b': (.15, .60),
+    # GPT-6 family (launch prices, Oct-Nov 2026; the higher published figure where sources differ)
+    'gpt-6-luna': (.10, .50), 'gpt-6.1-terra': (1.0, 5.0), 'gpt-6.1-sol': (2.0, 10.0),
 }
 
 

@@ -202,6 +202,20 @@ PLAN_CONFIG = {
         {'model': 'openai/gpt-oss-20b', 'tier': 4, 'limit': 50000, 'reset': 'monthly'},
     ],
 }
+# The GPT-6 family (newer and cheaper), added AFTER each plan's existing models so the tier numbers of the old ones (their token
+# windows) stay the same. The router (router.ROUTING) puts them first by the kind of message: Luna for short everyday messages,
+# Terra for ordinary questions, Sol for hard ones. The plan's dollar ceiling (USD_CAPS) still caps everything.
+# NEW_TEXT_MODELS=off takes them out again without a code change.
+_NEW_MODELS = {
+    'free':    [('gpt-6-luna', 15000, 'daily'), ('gpt-6.1-terra', 5000, 'daily')],
+    'basic':   [('gpt-6-luna', 400000, 'monthly'), ('gpt-6.1-terra', 250000, 'monthly')],
+    'pro':     [('gpt-6-luna', 600000, 'monthly'), ('gpt-6.1-terra', 500000, 'monthly'), ('gpt-6.1-sol', 80000, 'monthly')],
+    'premium': [('gpt-6-luna', 600000, 'monthly'), ('gpt-6.1-terra', 800000, 'monthly'), ('gpt-6.1-sol', 1000000, 'monthly')],
+}
+if os.getenv('NEW_TEXT_MODELS', 'on').lower() != 'off':
+    for _plan, _extra in _NEW_MODELS.items():
+        for _model, _limit, _reset in _extra:
+            PLAN_CONFIG[_plan].append({'model': _model, 'tier': len(PLAN_CONFIG[_plan]) + 1, 'limit': _limit, 'reset': _reset})
 
 PLAN_NAMES = {
     'free':    'رایگان',
@@ -572,7 +586,7 @@ def _metered_completion(feature, system_prompt, messages, user_id, plan,
                  if user_id is None else None)
     config = PLAN_CONFIG.get(plan, PLAN_CONFIG['free']) if feature == 'chat' \
         else TUTOR_PLAN_CONFIG.get(plan, TUTOR_PLAN_CONFIG['free'])
-    options = [o for o in khr.order_options(config, level)
+    options = [o for o in khr.order_options(config, level, None if feature == 'chat' else khr.TUTOR_ROUTING)
                if not (image_b64 and o['model'].startswith('openai/gpt-oss'))]
 
     # Token estimate without a network round trip. `overhead` is Khayyam's own fixed
@@ -606,8 +620,10 @@ def _metered_completion(feature, system_prompt, messages, user_id, plan,
             reply = _attempt(grant, system_prompt, _lang(messages, feature), temperature, image_b64, image_type,
                              effort, json_mode)
             return reply, (grant['model'] != first_choice), None, grant['model']
-        except Exception:
+        except Exception as exc:
             app.logger.exception('Provider call failed (%s); trying the next affordable model', grant['model'])
+            if khr.mark_unavailable(grant['model'], exc):
+                app.logger.warning('Model %s is not available to this account: skipped for a while', grant['model'])
             options = options[idx + 1:]
     return None, True, None, 'error'
 
@@ -817,11 +833,13 @@ def _openai_kwargs(model, system_prompt, messages, temperature, image_b64, image
               {'type':'text','text':m['content']},
               {'type':'image_url','image_url':{'url':f'data:{image_type};base64,{image_b64}'}}]})
         else: formatted.append(m)
-    is_reasoning=any(x in model for x in ('gpt-5','o1','o3','o4'))
+    is_reasoning=any(x in model for x in ('gpt-5','gpt-6','o1','o3','o4'))
     kwargs={'model':model,'messages':[{'role':'system','content':system_prompt}]+formatted,
             'max_completion_tokens' if is_reasoning else 'max_tokens':max_output}
     if not is_reasoning:kwargs['temperature']=temperature
     if json_mode:kwargs['response_format']={'type':'json_object'}
+    # GPT-6 models think by default; for chat a low effort keeps answers fast and keeps thinking from eating the answer's token budget
+    if is_reasoning and not effort and 'gpt-6' in model:effort=os.getenv('GPT6_DEFAULT_EFFORT','low')
     if effort and is_reasoning:kwargs['reasoning_effort']=effort
     return kwargs
 
@@ -949,7 +967,7 @@ def _open_metered_stream(feature, system_prompt, messages, user_id, plan, temper
                  if user_id is None else None)
     config = PLAN_CONFIG.get(plan, PLAN_CONFIG['free']) if feature == 'chat' \
         else TUTOR_PLAN_CONFIG.get(plan, TUTOR_PLAN_CONFIG['free'])
-    options = [o for o in khr.order_options(config, level)
+    options = [o for o in khr.order_options(config, level, None if feature == 'chat' else khr.TUTOR_ROUTING)
                if not (image_b64 and o['model'].startswith('openai/gpt-oss'))]
     overhead = khr.estimate_tokens(system_prompt) + 15
     body = sum(khr.estimate_tokens(m.get('content', '')) + 10 for m in messages) + (2500 if image_b64 else 0)
@@ -1002,6 +1020,7 @@ def _open_metered_stream(feature, system_prompt, messages, user_id, plan, temper
         except Exception as exc:
             _close_quietly(stream)
             app.logger.exception('Provider stream failed (%s); trying the next affordable model', model)
+            khr.mark_unavailable(model, exc)
             try:
                 finalize_api(db, grant, uncertain=_maybe_billed(exc), failed=not _maybe_billed(exc), latency_ms=ms())
             except Exception:
@@ -2574,6 +2593,7 @@ def _tool_round(ctx, messages, tools, max_output=1500):
             except Exception:
                 db.session.rollback()
             app.logger.exception('Tool round failed (%s); trying the next affordable model', model)
+            khr.mark_unavailable(model, exc)
             options = options[idx + 1:]
             continue
         usage = _usage_pair(resp)
@@ -4403,6 +4423,11 @@ def save_live_voice_transcript():
 import tutor_class
 tutor_class.register(app, db=db, limiter=limiter, login_required=login_required, current_user=current_user,
                      metered=_metered_completion, tier_of=active_tutor_tier, curriculum=CURRICULUM, poetry=poetry_search)
+
+# ── GPT-Live test classroom (admins only) ──
+import live_test
+live_test.register(app, db=db, limiter=limiter, login_required=login_required, admin_required=admin_required,
+                   current_user=current_user, render_template=render_template)
 
 
 if __name__ == "__main__":
