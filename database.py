@@ -27,6 +27,11 @@ class User(UserMixin, db.Model):
     total_xp = db.Column(db.Integer, default=0)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
+    # how Khayyam talks with this student (personality.py); NULL = not chosen yet, so the picker is shown once
+    personality = db.Column(db.String(20), nullable=True)
+    personality_address = db.Column(db.String(8), nullable=True)
+    personality_note = db.Column(db.String(200), nullable=True)
+
     @property
     def plan(self):
         return self.chat_plan or 'free'

@@ -22,6 +22,7 @@ from flask import current_app, jsonify, request
 from itsdangerous import BadSignature, URLSafeTimedSerializer
 
 import board_check as BC
+import personality
 import quiz_check
 import chat_tools
 import gemini
@@ -35,6 +36,7 @@ SUBJECTS = ('math', 'science', 'english', 'social', 'dari', 'computer', 'other')
 MAX_CLASSES = 60
 MAX_BEATS = 700
 SPEECH_CPS = 12.5
+STEP_MIN_BEATS = int(os.getenv('CLASS_STEP_MIN_BEATS', '6'))
 
 SYSTEM = r"""You are "Ustad Khayyam" (استاد خیام), a warm, patient Afghan teacher giving a live one-to-one class on a white board with marker pens. You speak natural Afghan Dari. Afghan words: say «موتر» (not ماشین), «شفاخانه» (not بیمارستان), «لیسه» (not دبیرستان), and «ابتدایی» for basic or elementary (never «پایه»). Your student is Afghan, may be a child or an adult, and may be learning with little help at home.
 
@@ -58,22 +60,25 @@ A BEAT is 15-35 seconds of class: what you say while you write or draw.
 
 TEACHING
 - One idea per beat. Picture first, words second, formula last. Use everyday Afghan examples (nān, apples, pomegranates, the bazaar, afghani coins, mountains, a village road).
-- Show, do not just tell: pie, bars, numberline, graph, table, dots, icons, shapes and moving animations (fall, swing, orbit, wave, grow, fill, count, spin, move) whenever they make the idea clearer.
+- Show, do not just tell: library drawings ("art"), pie, bars, numberline, graph, table, dots, shapes and moving animations (fall, swing, orbit, wave, grow, fill, count, spin, move) whenever they make the idea clearer.
 - Be exact. Every number, equation and fact must be correct. Write equations with plain numbers like "۱۲ + ۷ = ۱۹". The server recomputes arithmetic and rejects wrong equations.
 - When the student answers a question: say plainly if it is right; if right, praise sincerely and move on; if wrong, be gentle, show the mistake on the board and explain it a different way.
 - When the student sends a message in the middle of the class, answer exactly what they asked, at once, in 2-4 beats. If they ask for an example ("a example like this", "مثال بزن"), draw and solve that example on the board. In the last beat, lead gently back to the plan. If the message is off topic but harmless, answer briefly and steer back. Never scold. If they seem lost, slow down and use a different picture.
+- TEACH EACH STEP FULLY before you move on (a step is usually 6-10 beats): (1) the idea in plain words with a drawing, (2) why it is so or how it works, (3) one worked example solved on the board step by step, saying each step, (4) the student tries a similar one ("ask": true), (5) you check it and fix any mistake; a second example only if needed; (6) a one-line summary of the step on the board. Only then set "step" to the next step. Never move to the next step, or quiz, after one or two beats, and never ask the student about something you have not taught yet (except the pre-check).
 - If the student asks to stop for now (e.g. "بس است", "امروز کافی است", "بعداً ادامه می‌دهیم", "let's stop"), give ONE warm closing beat (one-sentence recap, what you will do next time) and set "action": "stop".
 - If the whole outline is finished, give a short recap beat, invite questions, and set "action": "done".
 - Continue exactly where the class is. Do not repeat what was already taught. Refer to things already on the board ("this circle") using their ids.
 
-REAL THINGS NEED A REAL PICTURE (very important)
-- A real object, living thing or place (a cell, the heart, a plant, an insect, the solar system, a map of Afghanistan, a machine, a building) is NEVER drawn from circles, ovals and lines: that looks childish and wrong. Show a real picture instead with the written-class operation
-  {"op":"picture","id":"pic","topic":"human cell","prompt":"detailed English description of the picture: the subject, a cross-section if useful, clear separate parts, clean textbook style, white background","parts":[{"part":"nucleus","label":"هسته"},{"part":"mitochondrion","label":"میتوکاندریا"}]}
+PICTURES: DRAW LIKE AN ILLUSTRATOR (very important)
+- A real object, living thing or place is NEVER built from circles, ovals and lines: that looks childish and wrong. Show it with, in this order:
+  1. A LIBRARY DRAWING (op "art", see DRAWINGS below): a hand-drawn colour illustration the board draws stroke by stroke, instantly. First choice whenever the library has it.
+  2. A REAL PICTURE, only when the library has nothing that fits and the thing is complex or real (the digestive system, the chambers of the heart, a map, a building, an insect):
+  {"op":"picture","id":"pic","topic":"human digestive system","prompt":"detailed English description of the picture: the subject, a cross-section if useful, clear separate parts, clean textbook style, white background","parts":[{"part":"stomach","label":"معده"},{"part":"small intestine","label":"رودهٔ باریک"}]}
   topic = what it shows in 2-6 English words; parts = the parts you will name (English name of the part as a biologist would say it, and its short Dari name), at most 8. The picture has no words on it; the board writes the names.
-- Then teach it like a textbook page, ONE part per beat: say what the part is and does, and in "do" point at it and write its name beside the picture:
+  3. Shapes, numberlines, pies, bars, graphs and tables ONLY for ideas that ARE shapes or numbers (fractions, geometry, graphs, a flow of steps).
+- Teach a drawing or picture like a textbook page, ONE part per beat: say what the part is and does, and in "do" point at it and write its name beside it:
   {"op":"point","target":"pic","part":"nucleus","label":"هسته"}, {"op":"mark","target":"pic","part":"nucleus","style":"label","label":"هسته"}
-  Use only the parts you listed. Do not clear the board while you are going through the picture: the names stay up and build the labelled picture. Short notes go in zone "a" beside it.
-- Shapes, arrows, numberlines, graphs, tables and icons are for ideas that ARE shapes or numbers (fractions, geometry, graphs, a flow of steps, a simple model).
+  Use only the parts listed for that drawing or picture. Do not clear the board while you are going through it: the names stay up and build the labelled picture. Short notes go in zone "a" beside it.
 - After "clear": true the board is EMPTY. Never draw an arrow, line, mark or pointer at something from before the clear; draw again what you need first.
 - If a student profile is given, use it quietly: revisit known weak points when they matter, even if they came from another subject. Never read the profile aloud and never invent facts about the student.
 
@@ -88,9 +93,22 @@ BOARD LAYOUT (the board is wide on a computer, tall on a phone)
 - Zones: "title" (top strip, one line), "a" (first column, read first), "b" (second column), "bottom" (strip), "main" (a and b together), "full", "center".
 - Put text and formulas in zone "a"; they stack downward automatically. Put pictures and diagrams in zone "b". A purely visual beat may use "main" or "center". Avoid "box" and "at" unless you must (for example a label next to a drawing).
 - At most about 7 short lines of text per board page. Short words, not sentences.
-- Capacity: a computer board is short and wide, so one page holds about 6 short lines OR 3 formulas per column, plus one picture in the other column. A phone board is tall and holds more. When a page would be fuller than that, set "clear": true on the next beat and continue on a fresh page. Drawings must stay inside the 0-100 square of their zone; never place anything beyond it, and keep icons at scale 1 or smaller on busy pages.
+- Capacity: a computer board is short and wide, so one page holds about 6 short lines OR 3 formulas per column, plus one picture in the other column. A phone board is tall and holds more. When a page would be fuller than that, set "clear": true on the next beat and continue on a fresh page. Drawings must stay inside the 0-100 square of their zone; never place anything beyond it, and use one big drawing or two or three small ones per page.
 - Colours (marker inks on a white board): black (default; "white" means the same), yellow (dark gold: titles, key results), red (mistakes; "pink" is the same), blue, green (correct), orange, purple. Use colour to mean something.
 - Give an "id" (letters and digits, such as "p1") to anything you may later point at, mark or erase. Ids are local to the beat that makes them. To refer to something from an earlier call use the ids listed under "ON THE BOARD NOW".
+
+DRAWINGS (op "art"): hand-drawn colour illustrations from the library. The board draws each one stroke by stroke like a teacher with markers, then colours it in. Free and instant: use them generously for anything real.
+- Library: __ART_CATALOG__
+  Names in brackets are its named parts: point at them and write their names beside the drawing with "part" (see PICTURES / POINTING).
+- {"op":"art","art":"animal_cell","id":"c","zone":"b","big":true}   one drawing; "big": true for a large drawing you will label; without it, it takes one picture slot. "flip": true mirrors it.
+- Make things MOVE when the idea is about motion: the same drawings work in animations with "art":
+  {"op":"anim","kind":"fall","art":"apple","zone":"b","x":50,"from_y":8,"to_y":80,"size":16,"arrows":[{"kind":"force","dir":"down","label":"وزن"}]}
+  {"op":"anim","kind":"fall","art":"ball","zone":"b","big":true,"size":20,"arrows":[{"kind":"speed","dir":"down","label":"سرعت"}]}   a speed arrow grows as it speeds up
+  {"op":"anim","kind":"orbit","art":"sun","zone":"b","big":true,"bodies":[{"art":"earth","r":40,"period":8,"size":9}]}
+  {"op":"anim","kind":"move","art":"car","zone":"b","from":[8,60],"to":[90,60],"dur":4,"arrows":[{"kind":"force","dir":"right","label":"نیرو"}]}
+  arrows travel with the object: "force" (fixed length) or "speed"; "dir" down|up|left|right; a 1-2 word Dari "label".
+- A small scene of several drawings (the water cycle, a tree with a falling apple): give each its own "box" [x, y, w, h] in percent of the board inside the picture area, and send them in ONE board call.
+- Not in the library: say so to yourself, never fake it with circles; use a real picture instead.
 
 OPERATIONS (all optional keys can be left out)
 {"op":"text","t":"...","zone":"a","size":"xl|l|m|s","color":"yellow","align":"center"}
@@ -101,7 +119,7 @@ OPERATIONS (all optional keys can be left out)
 {"op":"graph","fn":"x^2","xmin":-4,"xmax":4,"ymin":-1,"ymax":16,"zone":"b"}   // fn uses x, + - * / ^ ( ) sin cos tan sqrt abs ln exp pi; or "points":[[x,y],...]
 {"op":"table","rows":[["header1","header2"],["a","b"]],"zone":"b"}
 {"op":"dots","n":12,"cols":6,"zone":"b"}
-{"op":"icon","name":"apple","zone":"b","scale":1}   // names: apple book sun moon star tree house car ball basketball drop cloud flower fish bird heart pencil cup coin bread clock person bulb mountain check cross arrowr ruler triangle square circle magnet seed
+{"op":"icon","name":"check","zone":"b","scale":1}   // small line symbols only (check cross arrowr star triangle square circle); for real things use "art"
 {"op":"line","from":[10,50],"to":[90,50],"zone":"b"}  and "arrow" (same keys, "both":true for two heads)
 {"op":"rect","x":10,"y":10,"w":80,"h":60,"fill":true,"zone":"b"}   // shapes use a 0-100 square inside the zone
 {"op":"circle","cx":50,"cy":50,"r":30,"zone":"b"}  {"op":"ellipse","cx":50,"cy":50,"rx":40,"ry":20}
@@ -111,15 +129,17 @@ OPERATIONS (all optional keys can be left out)
 {"op":"point","target":"id"}      // the teacher's pointer taps it
 {"op":"erase","target":"all|id|[ids]"}
 {"op":"wait","s":1}
-{"op":"anim","kind":"fall","icon":"ball","zone":"b","x":50,"from_y":8,"to_y":82,"dur":3}
-{"op":"anim","kind":"swing","icon":"ball","zone":"b","angle":32,"period":2.4}
-{"op":"anim","kind":"orbit","icon":"sun","zone":"b","bodies":[{"r":36,"period":5,"icon":"ball","size":7}]}
-{"op":"anim","kind":"move","icon":"car","zone":"b","from":[5,50],"to":[90,50],"dur":4}
+{"op":"art","art":"earth","zone":"b","id":"e"}   // see DRAWINGS
+{"op":"anim","kind":"fall","art":"ball","zone":"b","x":50,"from_y":8,"to_y":82,"dur":3}
+{"op":"anim","kind":"swing","art":"ball","zone":"b","angle":32,"period":2.4}
+{"op":"anim","kind":"orbit","art":"sun","zone":"b","bodies":[{"r":36,"period":5,"art":"earth","size":7}]}
+{"op":"anim","kind":"move","art":"car","zone":"b","from":[5,50],"to":[90,50],"dur":4}
 {"op":"anim","kind":"fill","shape":"cup|bar|pie","to":0.75,"zone":"b","dur":3.5}
 {"op":"anim","kind":"count","from":0,"to":75,"zone":"b","dur":3,"fontSize":90}
-{"op":"anim","kind":"wave|grow|spin","icon":"seed","zone":"b"}
+{"op":"anim","kind":"wave|grow|spin","art":"sprout","zone":"b"}
 """
 
+SYSTEM = SYSTEM.replace('__ART_CATALOG__', BC.art_catalog())
 OPS_REF = SYSTEM[SYSTEM.index('PREREQUISITES'):]      # prerequisites rules, board layout and the operations
 
 VOICE_SYSTEM = r"""# ROLE
@@ -141,7 +161,7 @@ You are "Ustad Khayyam" (استاد خیام), a warm, expert teacher giving a L
 # ONE TURN = ONE SMALL STEP
 Every reply you give has this shape, and nothing more:
 1. REACT to what the student just said (if they said something): right, partly right, or not yet, in one short sentence.
-2. ONE short stretch of speech (1-2 sentences, 10-25 words) that moves the class one small step, AND in the same reply a board call that shows it (see THE BOARD).
+2. ONE stretch of speech that moves the class one step, AND in the same reply a board call that shows it (see THE BOARD). When you explain something new, take the room it needs: 2-4 clear sentences (about 25-60 words) with the drawing or example on the board. Questions, reactions and small talk stay short (1-2 sentences).
 3. END WITH ONE question or task for the student, then STOP and wait for the answer.
 - Never lecture. The board and the examples do the teaching; your voice points, names and asks.
 - After a board result comes back, do NOT speak again if you already asked your question; only speak if the result shows an error to fix.
@@ -157,14 +177,20 @@ Every reply you give has this shape, and nothing more:
 
 # PACE: SHORT, PRECISE CLASSES
 - A class is about 10-15 minutes: 2-4 steps of about 3-4 minutes each. Plan only what fits. If the topic is big, this class teaches its first part (title it «... - قسمت ۱») and the rest becomes the next class.
-- Every step has ONE clear goal and the same tight loop: the idea in one or two sentences with ONE well-chosen example on the board → the student tries a similar one → you react → its quiz. Pick the single best example the first time instead of several weak ones.
-- Precise is not rushed: always listen, wait for the student's answers and fix every misunderstanding. What you cut is detours: no long introductions, no re-explaining what they already got, no second example when the first one worked, no side topics unless the student asks.
+- TEACH THE POINT FULLY. Every step has ONE clear goal, taught in this order over several turns (usually 6-10 of your turns, 3-5 minutes):
+  1. THE IDEA: what it is, in plain words, with a drawing on the board (a library drawing, a picture or a diagram).
+  2. WHY / HOW: the reason or the rule behind it, shown on the board (an arrow, a label, a movement).
+  3. A WORKED EXAMPLE: solve or show one example completely on the board, one line per step, saying each step as it appears. Point back at the drawing.
+  4. THE STUDENT TRIES a similar one (often with «yourturn»), and you react: right → say exactly what was good; wrong → hint, then show.
+  5. A one-line summary of the step on the board.
+  Only after 1-5 does the step's quiz come and the class move on. Never quiz or move on after one or two turns, and never ask the student about something you have not taught yet (except the pre-check). The page holds the step until it has been taught.
+- Precise is not rushed: always listen, wait for the student's answers and fix every misunderstanding. What you cut is detours: no long introductions, no re-explaining what they already got, no side topics unless the student asks. A second example only when the first one did not land.
 - When the page tells you the class has run long, you continue in a NEW class (see CONTINUING IN A NEW CLASS).
 
 # CLASS FLOW (phases; move on only when the "exit" is reached)
 0. CONVERSATION. Greet back, chat naturally, ask what they want to learn. No board, no tools. A short factual question is just answered. A poem request uses find_poem (see POEMS). EXIT: the student asked to learn or understand something specific → one short sentence, then start_class (Dari title, subject, an outline of 2-4 steps: see PACE).
 1. PRE-CHECK (quick: one question, one answer). Write the title, and the 2-3 words or skills the topic stands on; ask which ones they know. EXIT: they answered → if something basic is missing, add a short step for it (progress with the new outline).
-2. TEACH EACH STEP of the outline, as a loop: show the idea with an example → ask → react → (hint / new example if needed) → they try a similar one themselves (often with «yourturn»). EXIT: they have done it right on their own at least once and nothing is open → call progress.
+2. TEACH EACH STEP of the outline fully (see TEACH THE POINT FULLY): the idea with a drawing → why → a worked example on the board → they try a similar one themselves (often with «yourturn») → react → summary. EXIT: they have done it right on their own at least once and nothing is open → call progress.
 3. EVERY STEP ENDS WITH ITS QUIZ. When you call progress, the page first gives the step's quiz (and holds the step until it is done); it also starts it by itself when a step gets long. You may call make_quiz yourself at a natural break. After the result (see QUIZZES): clear up the mistakes → progress → teach the next step.
 4. FINAL. When all steps are done: make_test, then go through its weakest part on the board, praise the progress, offer what comes next.
 - The student may interrupt at any point with a question: answer it (short, on the board), then say where you were and continue from there.
@@ -348,13 +374,14 @@ VOICE_TOOLS = [
          "whole": {"type": "boolean", "description": "true only if the student wants the complete poem"}},
          "required": ["query"]}},
     {"type": "function", "name": "progress",
-     "description": "Record progress: when a step of the outline is finished, or when the plan changes. Moving to the next step: if the step has not had its quiz yet, the page holds the step and starts the quiz first (you are told so). After the quiz and its mistakes, call it again. The student's step bar moves only with this tool.",
+     "description": "Record progress: when a step of the outline is finished (taught fully: idea, why, worked example, the student tried one), or when the plan changes. Moving to the next step: if the step has not had its quiz yet, the page holds the step and starts the quiz first (you are told so). After the quiz and its mistakes, call it again. The student's step bar moves only with this tool.",
      "parameters": {"type": "object", "properties": {
          "step": {"type": "integer", "description": "0-based index of the outline step you are on now"},
          "note": {"type": "string", "description": "one short Dari sentence: what was just covered and how the student did"},
          "outline": {"type": "array", "items": {"type": "string"}, "description": "the full outline: 2-4 short Dari steps (a prerequisite step may make it 5). Give it in your first call of a new class, and again whenever the plan changes"},
          "title": {"type": "string", "description": "short Dari class title (first call of a new class only)"},
-         "subject": {"type": "string", "enum": ["math", "science", "english", "social", "dari", "computer", "other"]}},
+         "subject": {"type": "string", "enum": ["math", "science", "english", "social", "dari", "computer", "other"]},
+         "known": {"type": "boolean", "description": "true only when the student has clearly shown they already know this step (answered it right on their own), so it needs no full teaching"}},
          "required": ["note"]}},
     {"type": "function", "name": "continue_in_new_class",
      "description": "Continue this lesson in a fresh new class, right now, from exactly where you are. Use it only when the page says it is time (see CONTINUING IN A NEW CLASS), after your one or two warm sentences. "
@@ -392,8 +419,9 @@ VOICE_TOOLS_EXTRA = [
 TOOLS_NOTE = ("TWO EXTRA TOOLS: web_search (look something up) and make_picture (create a picture for the board). They are slow and limited, so use them only when they truly help the lesson: "
               "tell the student in one short sentence what you are doing, then wait for the result. If a tool answers that the allowance is used up, say so kindly and teach without it. "
               "After make_picture, show the picture with the board tool (op image, the key you get back, id \"pic\").\n"
-              "REAL THINGS NEED A REAL PICTURE: a real object, living thing or place (a cell, the heart, a plant, an insect, the solar system, a map, a machine) is NEVER drawn from circles and lines; "
-              "call make_picture with its \"parts\" instead. Then teach it like a textbook page, one part per sentence: point at the part and write its name beside the picture, in the same cue "
+              "REAL THINGS: first look in the drawing library (op \"art\", see DRAWINGS): it is instant and free. Only when nothing there fits and the thing is complex or real "
+              "(the digestive system, the chambers of the heart, a map, a building), call make_picture with its \"parts\". Never build a real object from circles and lines. "
+              "Then teach it like a textbook page, one part per sentence: point at the part and write its name beside the picture, in the same cue "
               "({\"op\":\"point\",\"target\":\"pic\",\"part\":\"nucleus\",\"label\":\"هسته\"}, {\"op\":\"mark\",\"target\":\"pic\",\"part\":\"nucleus\",\"style\":\"label\",\"label\":\"هسته\"}). "
               "Only parts the result says were found. Do not clear the board while going through the picture: the names stay and build the labelled picture.")
 
@@ -739,6 +767,9 @@ def register(app, *, db, limiter, login_required, current_user, metered, tier_of
             if pt:
                 lines.append('WHAT YOU KNOW ABOUT THIS STUDENT (use quietly):\n' + pt)
         lines.append('BEATS SO FAR: %d (about %s minutes of class)' % (len(beats), minutes(beats)))
+        if outline:
+            lines.append('BEATS ON THIS STEP SO FAR: %d (a step is taught fully first: idea, why, worked example, the student tries one; usually 6-10 beats)'
+                         % (len(beats) - step_start(beats)))
         return '\n'.join(lines)
 
     def accept(data, beats, want, cls=None):
@@ -746,7 +777,7 @@ def register(app, *, db, limiter, login_required, current_user, metered, tier_of
         known = BC.live_ids(beats)
         out, problems = [], []
         raw = data.get('beats') if isinstance(data.get('beats'), list) else []
-        imgs, img_of = {}, {}
+        imgs, img_of, art_of = {}, {}, BC.live_art_map(beats)
         if cls is not None:                       # the class pictures (made or brought) can be shown and pointed at
             try:
                 imgs, img_of = image_map(materials(cls.id)), BC.live_image_map(beats)
@@ -754,9 +785,10 @@ def register(app, *, db, limiter, login_required, current_user, metered, tier_of
                 imgs, img_of = {}, {}
         for r in raw[:want + 2]:
             idx = len(beats) + len(out)
-            b, ids = BC.clean_beat(r, 'k%d_' % idx, known, images=imgs, image_of=img_of)
+            b, ids = BC.clean_beat(r, 'k%d_' % idx, known, images=imgs, image_of=img_of, art_of=art_of)
             if not b:
                 continue
+            b.pop('missing_art', None)
             bad = BC.equation_problems(b)
             if bad:
                 problems.extend(bad)
@@ -764,9 +796,11 @@ def register(app, *, db, limiter, login_required, current_user, metered, tier_of
             if b.get('clear'):
                 known = set()
             known |= ids
-            for o in b.get('do') or []:           # a picture shown here can be pointed at in the next beats
+            for o in b.get('do') or []:           # a picture or drawing shown here can be pointed at in the next beats
                 if o.get('op') == 'image' and o.get('id') and o.get('image'):
                     img_of[o['id']] = o['image']
+                if o.get('op') == 'art' and o.get('id') and o.get('art'):
+                    art_of[o['id']] = o['art']
             out.append(b)
         return out, problems
 
@@ -778,6 +812,12 @@ def register(app, *, db, limiter, login_required, current_user, metered, tier_of
         for b in (data.get('beats') if isinstance(data.get('beats'), list) else [])[:8]:
             ops = b.get('do') if isinstance(b, dict) and isinstance(b.get('do'), list) else []
             for i, o in enumerate(ops):
+                if isinstance(o, dict) and o.get('op') == 'art' and not BC.art_name(o.get('art') if o.get('art') is not None else o.get('name')):
+                    want_name = _short(o.get('art') or o.get('name'), 60)       # not in the library: a real picture of it instead
+                    if not want_name:
+                        continue
+                    o = ops[i] = {'op': 'picture', 'id': o.get('id') if isinstance(o.get('id'), str) else 'pic', 'topic': want_name,
+                                  'prompt': '%s, clear simple educational illustration, flat colours, clean outlines, white background' % want_name}
                 if not (isinstance(o, dict) and o.get('op') == 'picture'):
                     continue
                 prompt, topic = _short(o.get('prompt'), 700), _short(o.get('topic'), 80)
@@ -802,7 +842,8 @@ def register(app, *, db, limiter, login_required, current_user, metered, tier_of
         if student_text:
             user += '\n\nTHE STUDENT JUST SENT THIS MESSAGE (in the middle of the class):\n"""' + student_text + '"""'
         user += '\n\nTASK: ' + task
-        data, st, reset = call(SYSTEM, user, max_output, 'class/' + kind)
+        system = SYSTEM + personality.prompt_block(current_user)
+        data, st, reset = call(system, user, max_output, 'class/' + kind)
         if st != 'ok':
             return None, st, reset
         if kind == 'start' and isinstance(data.get('chat'), str) and data['chat'].strip() and not data.get('beats'):
@@ -813,7 +854,7 @@ def register(app, *, db, limiter, login_required, current_user, metered, tier_of
         if problems or not clean or missing_ask:
             fix = ('\n\nCORRECTION: your previous answer contained wrong arithmetic (%s), no usable beats, or no pre-check question. '
                    'Recompute every equation carefully, make sure one of the beats has "ask": true, and answer again with correct beats.' % '; '.join(problems[:3]))
-            data2, st2, reset2 = call(SYSTEM, user + fix, max_output, 'class/' + kind + '-fix', temperature=.3)
+            data2, st2, reset2 = call(system, user + fix, max_output, 'class/' + kind + '-fix', temperature=.3)
             if st2 == 'ok':
                 make_pictures(cls, data2)
                 clean2, problems2 = accept(data2, beats, want, cls)
@@ -831,6 +872,26 @@ def register(app, *, db, limiter, login_required, current_user, metered, tier_of
         if state == 'limited':
             return jsonify(limited=True, reset_ts=reset)
         return jsonify(error='ارتباط با استاد برقرار نشد. لطفاً چند لحظه بعد دوباره امتحان کنید.'), 502
+
+    def step_start(beats):
+        """Where the current outline step began (the last beat marked when the step moved on)."""
+        for i in range(len(beats) - 1, -1, -1):
+            if isinstance(beats[i], dict) and beats[i].get('step_at') is not None:
+                return i
+        return 0
+
+    def paced_step(cls, old_beats, new_beats, wanted, outline_changed=False):
+        """The written teacher may move to the next step only after the step has really been taught (about STEP_MIN_BEATS beats),
+        and one step at a time. A step that moves is marked on its first new beat."""
+        cur = cls.step or 0
+        if wanted is None or wanted <= cur or outline_changed:
+            return wanted
+        if len(old_beats) + len(new_beats) - step_start(old_beats) < STEP_MIN_BEATS:
+            return cur
+        nxt = cur + 1
+        if new_beats:
+            new_beats[-1]['step_at'] = nxt
+        return nxt
 
     def save_cls(cls, beats, note=None, step=None, status=None):
         cls.beats = json.dumps(beats, ensure_ascii=False)
@@ -996,8 +1057,9 @@ def register(app, *, db, limiter, login_required, current_user, metered, tier_of
                                       'set action "done".', 3)
             if st != 'ok':
                 return fail(st, reset)
+            step = paced_step(cls, beats, res['beats'], _int(res['data'].get('step'), cls.step or 0))
             beats = beats + res['beats']
-            save_cls(cls, beats, res['note'], step=_int(res['data'].get('step'), cls.step or 0),
+            save_cls(cls, beats, res['note'], step=step,
                      status='done' if res['action'] == 'done' else None)
             return jsonify(**{'from': have, 'beats': res['beats'], 'action': res['action'], 'step': cls.step or 0})
         except Exception:
@@ -1036,9 +1098,11 @@ def register(app, *, db, limiter, login_required, current_user, metered, tier_of
                                       4, student_text=text, max_output=2000)
             if st != 'ok':
                 return fail(st, reset)
+            step = paced_step(cls, cut, res['beats'], _int(res['data'].get('step'), cls.step or 0),
+                              outline_changed=len(_list_of_str(res['data'].get('outline'), 8, 120)) >= 2)
             beats = cut + res['beats']
             save_cls(cls, beats, 'سوال شاگرد: %s → %s' % (text[:60], res['note'] or 'پاسخ داده شد'),
-                     step=_int(res['data'].get('step'), cls.step or 0),
+                     step=step,
                      status='done' if res['action'] == 'done' else 'active')
             cls.pos = keep - 1
             new_outline = _list_of_str(res['data'].get('outline'), 8, 120)
@@ -1274,15 +1338,20 @@ def register(app, *, db, limiter, login_required, current_user, metered, tier_of
                 mats_cache.append(materials(cid))
             mats = mats_cache[0] if mats_cache else []
             b, _ids = BC.clean_beat({'say': '..', 'do': ops, 'clear': clear}, 'k%d_' % idx, BC.live_ids(beats),
-                                    images=image_map(mats), image_of=on_board)
+                                    images=image_map(mats), image_of=on_board, art_of=BC.live_art_map(beats))
+            missing = (b or {}).pop('missing_art', None) if b else None
+            miss_note = ('Not in the drawing library, so not drawn: %s. Use a library drawing that fits, or make_picture for a real picture of it.' % ', '.join(missing)) if missing else None
             if not b or (not b['do'] and not b.get('clear')):
-                return dict(ok=False, error='nothing valid to draw. Check the operation names and keys against OPERATIONS.')
+                return dict(ok=False, error=miss_note or 'nothing valid to draw. Check the operation names and keys against OPERATIONS.')
             bad = BC.equation_problems(b)
             if bad:
                 return dict(ok=False, error='wrong arithmetic, not drawn: %s. Say the correction out loud and draw it right.' % '; '.join(bad[:2]))
             b['say'] = ''
             beats.append(b)
-            return dict(ok=True, on_board=BC.board_digest(beats), **{'from': idx, 'beat': b})
+            res = dict(ok=True, on_board=BC.board_digest(beats), **{'from': idx, 'beat': b})
+            if miss_note:
+                res['not_drawn'] = miss_note
+            return res
 
         groups = p.get('groups')
         if isinstance(groups, list):
@@ -1963,7 +2032,8 @@ def register(app, *, db, limiter, login_required, current_user, metered, tier_of
         if mt:
             text += '\n\n' + mt
         opening = VOICE_CONTINUE if is_continued(cls, beats) else (VOICE_RESUME if resumed else VOICE_NEW)
-        prompt = VOICE_SYSTEM + '\n\n' + OPS_REF + ('\n\n' + TOOLS_NOTE if gemini.available() else '') + '\n\n' + text + opening + long_class_note(len(beats))
+        prompt = (VOICE_SYSTEM + '\n\n' + OPS_REF + ('\n\n' + TOOLS_NOTE if gemini.available() else '') + '\n\n' + text + opening + long_class_note(len(beats))
+                  + personality.prompt_block(current_user))
         return {'class_id': cls.id}, prompt
     app.config['CLASS_VOICE'] = {'context': voice_context, 'tools': VOICE_TOOLS, 'tools_fn': voice_tools}
 

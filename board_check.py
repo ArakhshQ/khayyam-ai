@@ -18,6 +18,49 @@ COLORS = ('white', 'black', 'yellow', 'pink', 'red', 'blue', 'green', 'orange', 
 ICONS = ('apple', 'book', 'sun', 'moon', 'star', 'tree', 'house', 'car', 'ball', 'basketball', 'drop',
          'cloud', 'flower', 'fish', 'bird', 'heart', 'pencil', 'cup', 'coin', 'bread', 'clock', 'person',
          'bulb', 'mountain', 'check', 'cross', 'arrowr', 'ruler', 'triangle', 'square', 'circle', 'magnet', 'seed')
+
+
+def _load_art():
+    """The illustration library (static/board_art.js): {key: {"fa", "aka", "parts"}} and every name each drawing is known by."""
+    import os
+    try:
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'static', 'board_art.js'), encoding='utf-8') as f:
+            src = f.read()
+        blob = src[src.index('/*ART-JSON*/') + 12:src.index('/*END-ART*/')]
+        data = json.loads(blob)
+    except (OSError, ValueError):
+        return {}, {}
+    arts, alias = {}, {}
+    for k, d in data.items():
+        arts[k] = {'fa': d.get('fa', ''), 'parts': sorted({str(pp['n']).lower() for pp in d.get('p', []) if pp.get('n')})}
+        alias[k] = k
+        alias[k.replace('_', ' ')] = k
+        for a in d.get('aka') or []:
+            alias.setdefault(str(a).lower(), k)
+        if d.get('fa'):
+            alias.setdefault(d['fa'], k)
+    return arts, alias
+
+
+ARTS, ART_ALIAS = _load_art()
+
+
+def art_name(n):
+    """The library key for a drawing's name (English, with spaces or underscores, or its Dari name), or None."""
+    if not isinstance(n, str):
+        return None
+    s = re.sub(r'[-\s]+', ' ', n.strip().lower())
+    return ART_ALIAS.get(s) or ART_ALIAS.get(s.replace(' ', '_'))
+
+
+def art_catalog():
+    """One line per drawing for the teacher's instructions: key (named parts)."""
+    out = []
+    for k, d in ARTS.items():
+        out.append(k + ('(' + ', '.join(d['parts']) + ')' if len(d['parts']) > 1 else ''))
+    return ' '.join(out)
+
+
 ZONES = ('title', 'main', 'a', 'b', 'left', 'right', 'first', 'second', 'bottom', 'full', 'center')
 SIZES = ('xl', 'l', 'm', 's', 'xs')
 ANIM_KINDS = ('move', 'fall', 'swing', 'orbit', 'wave', 'grow', 'fill', 'count', 'spin')
@@ -52,8 +95,9 @@ KEYS = {
     'erase': ('target',),
     'yourturn': ('label',),
     'wait': ('s',),
-    'anim': ('kind', 'icon', 'shape', 'dur', 'loop', 'size', 'from', 'to', 'bodies', 'x', 'from_y', 'to_y',
+    'anim': ('kind', 'icon', 'art', 'arrows', 'shape', 'dur', 'loop', 'size', 'from', 'to', 'bodies', 'x', 'from_y', 'to_y',
              'angle', 'period', 'fontSize', 'amp', 'cycles', 'hop', 'len', 'spin', 'turns', 'fade', 'digits'),
+    'art': ('art', 'name', 'flip'),
 }
 ID_RE = re.compile(r'^[A-Za-z][A-Za-z0-9_]{0,23}$')
 FN_RE = re.compile(r'^[0-9a-z+\-*/^().,πxX²³ ]{1,80}$')
@@ -377,6 +421,18 @@ def _clean_op(raw, mapping, known):
         s = _num(g('scale'), .2, 1.5)
         if s is not None:
             out['scale'] = s
+    elif op == 'art':
+        raw_name = g('art') if g('art') is not None else g('name')
+        k = art_name(raw_name)
+        if not k:
+            if isinstance(raw_name, str) and raw_name.strip():
+                mapping.setdefault('missing', []).append(_str(raw_name, 40))
+            return None
+        out['art'] = k
+        if g('flip') is True:
+            out['flip'] = True
+        if 'id' in out:
+            mapping.setdefault('artof', {})[out['id']] = k
     elif op == 'pie':
         parts = int(_num(g('parts'), 1, 24, 4))
         out['parts'] = parts
@@ -481,14 +537,27 @@ def _clean_op(raw, mapping, known):
                 out['rbox'] = list(rb)
             elif g('region') is not None or g('area') is not None or g('spot') is not None or g('part') is not None:
                 return None                    # it named a part of the picture that does not exist: better nothing than a wrong circle
+        artof = mapping.get('artof') or {}
+        if op in ('mark', 'point') and out.get('target') and isinstance(out['target'], str) and out['target'] in artof:
+            pt = g('part')
+            if isinstance(pt, str) and pt.strip():
+                pn = pt.strip().lower()
+                if pn not in ARTS.get(artof[out['target']], {}).get('parts', []):
+                    return None                # a part this drawing does not have: better nothing than a wrong label
+                out['part'] = pn
+            elif g('area') is not None:
+                ab = _pic_box(g('area'))
+                if ab:
+                    out['rbox'] = list(ab)
         if op == 'point' and _str(g('label'), 40):
             out['label'] = _str(g('label'), 40)
         if op == 'mark':
             out['style'] = g('style') if g('style') in MARK_STYLES else 'underline'
             if out['style'] == 'label':
                 lab = _str(g('label') or g('t'), 30)
-                if not lab or 'rbox' not in out:      # a name needs a part of a picture to sit beside
-                    out['style'] = 'circle' if 'rbox' in out else 'underline'
+                where = 'rbox' in out or 'part' in out
+                if not lab or not where:      # a name needs a part of a picture to sit beside
+                    out['style'] = 'circle' if where else 'underline'
                 else:
                     out['label'] = lab
     elif op == 'yourturn':
@@ -505,6 +574,22 @@ def _clean_op(raw, mapping, known):
         out['kind'] = k
         if g('icon') in ICONS:
             out['icon'] = g('icon')
+        ak = art_name(g('art')) or (None if g('icon') in ICONS else art_name(g('icon')))
+        if ak:
+            out['art'] = ak
+        arrows = []
+        for ar in (g('arrows') if isinstance(g('arrows'), list) else [])[:3]:
+            if isinstance(ar, dict):
+                item = {'kind': 'speed' if ar.get('kind') == 'speed' else 'force',
+                        'dir': ar.get('dir') if ar.get('dir') in ('down', 'up', 'left', 'right') else 'down'}
+                lab = _str(ar.get('label'), 20)
+                if lab:
+                    item['label'] = lab
+                if ar.get('color') in COLORS:
+                    item['color'] = ar['color']
+                arrows.append(item)
+        if arrows:
+            out['arrows'] = arrows
         if g('shape') in ('cup', 'bar', 'pie'):
             out['shape'] = g('shape')
         for key, lo, hi in (('dur', .5, 20), ('size', 6, 50), ('x', 0, 100),
@@ -533,13 +618,16 @@ def _clean_op(raw, mapping, known):
                         'size': _num(bd.get('size'), 4, 30, 12)}
                 if bd.get('icon') in ICONS:
                     item['icon'] = bd['icon']
+                bk = art_name(bd.get('art')) or (None if bd.get('icon') in ICONS else art_name(bd.get('icon')))
+                if bk:
+                    item['art'] = bk
                 bodies.append(item)
         if bodies:
             out['bodies'] = bodies
     return out
 
 
-def clean_beat(raw, prefix='b', known_ids=(), images=None, image_of=None):
+def clean_beat(raw, prefix='b', known_ids=(), images=None, image_of=None, art_of=None):
     """Returns (beat or None, ids_defined_by_this_beat).  `known_ids` = ids still valid from earlier beats.
     `images` = the pictures of the class {key: {media, w, h, regions:{rid: box}}}; `image_of` = {element id: key} for pictures still on the board."""
     if not isinstance(raw, dict):
@@ -547,7 +635,7 @@ def clean_beat(raw, prefix='b', known_ids=(), images=None, image_of=None):
     say = _str(raw.get('say'), MAX_SAY)
     if len(say) < 2:
         return None, set()
-    mapping = {'prefix': prefix, 'own': {}, 'images': images or {}, 'imgof': dict(image_of or {})}
+    mapping = {'prefix': prefix, 'own': {}, 'images': images or {}, 'imgof': dict(image_of or {}), 'artof': dict(art_of or {})}
     ops = []
     for r in (raw.get('do') if isinstance(raw.get('do'), list) else [])[:MAX_OPS]:
         # point/mark/erase may refer to items defined earlier in the same beat, so clean in order
@@ -561,6 +649,8 @@ def clean_beat(raw, prefix='b', known_ids=(), images=None, image_of=None):
         beat['ask'] = True
     if len(json.dumps(beat, ensure_ascii=False)) > MAX_BEAT_JSON:
         beat['do'] = ops[:6]
+    if mapping.get('missing'):
+        beat['missing_art'] = mapping['missing'][:4]          # for the caller to report; never stored
     return beat, set(mapping['own'].values())
 
 
@@ -572,13 +662,15 @@ def _keeps_page(op):
 def _replay(beats):
     """Replay the saved beats the way the board does.  -> (ids still on the board, {element id: picture key}, [(id or None, description)]).
     `clear` wipes the notes and marks but keeps the big page or photo; a new big picture, or erase "all", wipes everything."""
-    ids, imgs, descs, keep = set(), {}, [], set()
+    ids, imgs, descs, keep, arts = set(), {}, [], set(), {}
 
     def wipe(keep_pages):
         k = keep if keep_pages else set()
         ids.intersection_update(k)
         for i in [i for i in imgs if i not in k]:
             del imgs[i]
+        for i in [i for i in arts if i not in k]:
+            del arts[i]
         descs[:] = [d for d in descs if d[0] is not None and d[0] in k]
         if not keep_pages:
             keep.clear()
@@ -601,6 +693,7 @@ def _replay(beats):
                     for t in (tg if isinstance(tg, list) else [tg]):
                         ids.discard(t)
                         imgs.pop(t, None)
+                        arts.pop(t, None)
                         keep.discard(t)
                         descs[:] = [d for d in descs if d[0] != t]
                 continue
@@ -610,6 +703,8 @@ def _replay(beats):
                 continue
             if op.get('id'):
                 ids.add(op['id'])
+            if k == 'art' and op.get('id'):
+                arts[op['id']] = op.get('art')
             if k == 'image' and op.get('id'):
                 imgs[op['id']] = op.get('image')
                 if _keeps_page(op):
@@ -617,7 +712,7 @@ def _replay(beats):
             d = describe_op(op)
             if d:
                 descs.append((op.get('id'), d))
-    return ids, imgs, descs
+    return ids, imgs, descs, arts
 
 
 def live_ids(beats):
@@ -628,6 +723,11 @@ def live_ids(beats):
 def live_image_map(beats):
     """{element id: picture key} for the pictures still on the board."""
     return _replay(beats)[1]
+
+
+def live_art_map(beats):
+    """{element id: drawing key} for the library drawings still on the board."""
+    return _replay(beats)[3]
 
 
 def keep_open_pictures(ops, image_of):
@@ -677,6 +777,10 @@ def _describe(op):
         return 'جدول %d ردیف' % len(op.get('rows') or [])
     if k == 'icon':
         return 'نقش ' + op.get('name', '')
+    if k == 'art':
+        a = ARTS.get(op.get('art'), {})
+        parts = a.get('parts') or []
+        return 'نقاشی %s (%s)%s' % (a.get('fa', ''), op.get('art'), (' parts: ' + ', '.join(parts)) if len(parts) > 1 else '')
     if k == 'image':
         return 'تصویر ' + str(op.get('image', '')) + (' (بخشی از آن)' if op.get('crop') else '')
     if k == 'anim':

@@ -6,6 +6,7 @@
   <meta name="csrf-token" content="{{ csrf_token() }}">
   <meta name="theme-color" content="#0a2b23">
   <script src="/static/main.js?v=20261131"></script>
+  <script src="/static/personality.js?v=20261204"></script>
   <title>گفتگو — خیام</title>
   <link rel="preload" href="/static/fonts/vazirmatn-var.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
@@ -189,6 +190,7 @@
         menu.appendChild(adminLink);
       }
 
+      if (window.KhyPersona) KhyPersona.maybeAsk(data);          // first visit after verifying: how should Khayyam talk with you?
       await loadSidebar();
       await loadUsageState();
     } else {

@@ -6,11 +6,13 @@
   <meta name="csrf-token" content="{{ csrf_token() }}">
   <meta name="theme-color" content="#0a2b23">
   <script src="/static/main.js?v=20261131"></script>
+  <script src="/static/personality.js?v=20261204"></script>
   <title>پروفایل — خیام</title>
   <link rel="preload" href="/static/fonts/vazirmatn-var.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/khayyam.css?v=20261131">
   <link rel="stylesheet" href="/static/light.css?v=20261020">
+  <style>.pf-persona{margin-bottom:8px}.pf-persona-desc{margin:8px 0 12px;color:var(--ink-soft,#44574f);font-size:14px;line-height:1.7}</style>
 </head>
 <body class="light on-light">
 
@@ -41,6 +43,13 @@
 
 <main class="lt-wrap pf-main">
   <div class="pf-plans" id="plans-card"><div class="loading">در حال بارگذاری…</div></div>
+
+  <h2 class="pf-title">شخصیت خیام</h2>
+  <section class="pl pf-persona" id="persona-card">
+    <div class="pl-top"><div><div class="pl-kind">خیام در گفتگو و صنف این‌طور با شما صحبت می‌کند</div><div class="pl-name" id="persona-name">…</div></div></div>
+    <p class="pf-persona-desc" id="persona-desc"></p>
+    <button type="button" class="btn btn-ghost" id="persona-change">تغییر شخصیت</button>
+  </section>
 
   <h2 class="pf-title">گفتگوهای ذخیره‌شده</h2>
   <div class="conv-list" id="conv-list"><div class="loading">در حال بارگذاری…</div></div>
@@ -83,6 +92,17 @@
     } catch (e) {}
   }
   checkAdminLink();
+
+  async function loadPersona() {
+    try {
+      const d = await (await fetch('/api/personality')).json();
+      const o = (d.options || []).find(x => x.id === d.personality) || {};
+      document.getElementById('persona-name').textContent = (o.name || '') + (d.address === 'to' ? ' · «تو»' : ' · «شما»');
+      document.getElementById('persona-desc').textContent = o.desc || '';
+    } catch (e) {}
+  }
+  loadPersona();
+  document.getElementById('persona-change').addEventListener('click', () => KhyPersona.open({ onSaved: loadPersona }));
 
   function formatDate(iso) {
     // the server sends UTC without a timezone marker; add Z so the browser converts correctly

@@ -144,7 +144,7 @@
       if (o.carry && o.getPlan) {
         var pl = o.getPlan(); if (pl) self.dirPlan(pl);
         var D0 = self.dirState(), cy = o.carry;
-        if (cy.step === D0.step) ['quizPassed', 'quizTries', 'quizFailedGen', 'quizResult', 'review', 'weak'].forEach(function (k) { if (cy[k] != null) D0[k] = cy[k]; });
+        if (cy.step === D0.step) ['quizPassed', 'quizTries', 'quizFailedGen', 'quizResult', 'review', 'weak', 'boards', 'turns', 'said'].forEach(function (k) { if (cy[k] != null) D0[k] = cy[k]; });
         if (Array.isArray(cy.weakSteps)) D0.weakSteps = cy.weakSteps.slice();
       }
     } else if (o.resumed) self.send({ type: 'conversation.item.create', item: { type: 'message', role: 'user', content: [{ type: 'input_text', text: '[ادامهٔ صنف] The student is back and presses continue. This is the same class as before, not a new one: greet them and carry on from what is in your notes and on the board. Do not ask what they want to learn.' }] } });
@@ -476,7 +476,7 @@
   // what the new class should know of the step it starts on (quiz already done, review going on ...)
   P.carry = function () {
     var D = this.dirState();
-    return { step: D.step, quizPassed: D.quizPassed, quizTries: D.quizTries, quizFailedGen: D.quizFailedGen, quizResult: D.quizResult, review: D.review, weak: D.weak, weakSteps: (D.weakSteps || []).slice() };
+    return { step: D.step, boards: D.boards, turns: D.turns, said: D.said, quizPassed: D.quizPassed, quizTries: D.quizTries, quizFailedGen: D.quizFailedGen, quizResult: D.quizResult, review: D.review, weak: D.weak, weakSteps: (D.weakSteps || []).slice() };
   };
 
   /* ───────── class director ─────────
@@ -486,12 +486,12 @@
      The previous note is deleted each time so they do not pile up. */
   var DIR_SAME = 0.45, DIR_QUIZ = 3, DIR_NUDGE = 7, DIR_FORCE = 12;      // counted in the student's turns on one step
   P.dirState = function () { return this._dir || (this._dir = { step: -1, outline: null, turns: 0, qs: [], lastQ: '', asked: 0, stuAfter: 0, lastStu: '', noteId: '', n: 0, moved: '', forcing: false, quizDone: false, quizResult: '',
-    quizBusy: false, quizTries: 0, quizPassed: false, quizFailedGen: false, review: false, reviewTurns: 0, weak: '', weakSteps: [] }); };
+    quizBusy: false, quizTries: 0, quizPassed: false, quizFailedGen: false, review: false, reviewTurns: 0, weak: '', weakSteps: [], boards: 0, said: 0, early: false }); };
   P.dirPlan = function (d) {
     var D = this.dirState();
     if (d && Array.isArray(d.outline) && d.outline.length) D.outline = d.outline;
     if (d && typeof d.step === 'number' && d.step !== D.step) { D.step = d.step; D.turns = 0; D.asked = 0; D.stuAfter = 0; D.lastQ = ''; D.quizDone = false; D.quizResult = '';
-      D.quizTries = 0; D.quizPassed = false; D.quizFailedGen = false; D.review = false; D.reviewTurns = 0; D.weak = ''; }
+      D.quizTries = 0; D.quizPassed = false; D.quizFailedGen = false; D.review = false; D.reviewTurns = 0; D.weak = ''; D.boards = 0; D.said = 0; D.early = false; }
   };
   P.dirQuiz = function (result) { var D = this.dirState(); D.quizDone = true; D.quizResult = result || 'done'; };
   function lastQuestion(text) {
@@ -507,6 +507,7 @@
   P.dirTutor = function (text) {
     if (!this.classOn) return;
     var D = this.dirState(), q = lastQuestion(text);
+    D.said += String(text || '').length;
     D.open = !!q;                                       // the teacher is waiting for an answer
     if (q) {
       var again = D.qs.some(function (p) { return similar(p, q) >= DIR_SAME; });
@@ -526,6 +527,19 @@
   var MOVE_RE = /(بعدی|می[\u200c\s]?رویم\s+(سر|سراغ|به)|برویم\s+(سر|سراغ|به)|می[\u200c\s]?رسیم\s+به|(قدم|گام|بخش)\s+(دوم|سوم|چهارم|پنجم|ششم|هفتم)|next\s+(step|part|topic))/i;
   var STOPW = { 'این': 1, 'آن': 1, 'های': 1, 'برای': 1, 'است': 1, 'یک': 1, 'با': 1, 'از': 1, 'در': 1, 'به': 1, 'را': 1, 'که': 1, 'و': 1, 'ها': 1, 'می': 1, 'آنها': 1, 'چند': 1, 'ساده': 1, 'مثال': 1, 'معنی': 1, 'the': 1, 'and': 1 };
   function contentWords(s) { return words(s).filter(function (w) { return w.length >= 3 && !STOPW[w]; }); }
+  // has this step really been taught? (explained with the board several times, and the student has answered at least twice)
+  var TAUGHT_BOARDS = 3, TAUGHT_TURNS = 2, TAUGHT_CHARS = 260;
+  P.stepTaught = function () {
+    var D = this.dirState();
+    if (D.review || D.quizTries > 0 || D.quizPassed) return true;
+    return D.boards >= TAUGHT_BOARDS && D.turns >= TAUGHT_TURNS && D.said >= TAUGHT_CHARS;
+  };
+  P.teachMore = function () {
+    var D = this.dirState(), t = D.outline ? D.outline[D.step] : '';
+    return 'Not yet: «' + t + '» has not been taught fully (so far ' + D.boards + ' board explanation' + (D.boards === 1 ? '' : 's') + ' and ' + D.turns + ' answer' + (D.turns === 1 ? '' : 's') + ' from the student). ' +
+      'Teach it first: the idea with a drawing, why it works, one worked example on the board step by step, then let the student try a similar one and check it. ' +
+      'Only then call progress (the step\'s quiz comes then). If the student has clearly shown that they already know this step, call progress again with "known": true.';
+  };
   P.stepCleared = function () {
     var D = this.dirState();
     if (!D.outline || D.step < 0 || D.step >= D.outline.length - 1) return true;     // the last step ends with the final test instead
@@ -544,6 +558,7 @@
     var D = this.dirState();
     if (!this.classOn || !D.outline || D.step < 0 || D.quizBusy || D.forcing || this.ending) return;
     var moved = D.turns >= 2 && this.movedOnByTalk(text);
+    if (moved && !this.stepTaught() && !this.stepCleared()) { D.early = true; this.log('early-move', 'talked about the next step before «' + D.outline[D.step] + '» was taught'); return; }
     if (this.stepCleared()) {
       if (moved) this.autoProgress('the teacher moved on');
       else if (!q && D.turns >= DIR_FORCE + 4) this.autoProgress('step much too long');
@@ -551,7 +566,7 @@
     }
     if (moved) this.stepQuiz('moved on');
     else if (D.review && !q && D.reviewTurns >= 3) this.stepQuiz('after review');
-    else if (!D.review && !q && D.turns >= DIR_NUDGE) this.stepQuiz('long step');
+    else if (!D.review && !q && D.turns >= DIR_NUDGE && this.stepTaught()) this.stepQuiz('long step');
   };
   // the step is done: move the bar (and the teacher's plan) on, as if the teacher had called progress
   P.autoProgress = function (why) {
@@ -615,10 +630,12 @@
     // repeat detection (even without student answer)
     else if (D.asked >= 2) { s += ' You already asked the same question ' + D.asked + ' times. Stop asking it. Give the answer and explain differently.'; }
     if (this.boardDebt) { s += ' Your last explanation was not shown on the board: show it on the board in this reply (with your words, not after them).'; this.boardDebt = false; }
+    if (D.early) { s += ' You started on the next step too early: «' + D.outline[i] + '» is not taught fully yet. Go back to it: finish the worked example on the board and let the student try one, before anything new.'; D.early = false; }
+    else if (!D.review && !D.quizPassed && !this.stepTaught() && D.turns >= 1) s += ' This step is still being taught: make sure the student sees the idea, why it works and a worked example on the board, then tries one.';
     // the step's quiz: the page runs it; the note only says where the step stands
     if (D.review) s += ' REVIEW: the step quiz went badly (' + D.quizResult + '; weak: ' + (D.weak || 'see the mistakes') + '). Go through the mistakes ONE AT A TIME on the board, each with a fresh small example, and let the student try a similar one. Do not start the next step: a second, shorter quiz follows.';
     else if (D.quizPassed) s += ' This step\'s quiz is done (' + D.quizResult + '). Clear up its mistakes if any, then call progress with step=' + (i + 1) + ' and start the next step.';
-    else if (i + 1 < n && D.turns >= DIR_QUIZ) s += ' This step ends with its quiz: when you are ready to move on, call progress and the page gives the quiz (or call make_quiz at a natural break). Never move on by talking only.';
+    else if (i + 1 < n && D.turns >= DIR_QUIZ && this.stepTaught()) s += ' This step ends with its quiz: when you are ready to move on, call progress and the page gives the quiz (or call make_quiz at a natural break). Never move on by talking only.';
     s += this.splitNote();
     s += ' Do not read this note aloud.';
     return s;
@@ -750,6 +767,7 @@
     if (it.name === 'make_quiz' || it.name === 'make_test') {
       if (!self.o.onQuiz) return Promise.resolve({ call_id: it.call_id, output: { ok: false, error: 'ask the questions aloud instead' } });
       var DQ = self.dirState();
+      if (it.name === 'make_quiz' && !DQ.quizBusy && self.classOn && DQ.outline && !self.stepTaught() && DQ.turns < 4) { self.log('quiz-held', 'not taught yet'); return Promise.resolve({ call_id: it.call_id, output: { ok: false, error: self.teachMore().replace('call progress (the step\'s quiz comes then)', 'give the quiz') } }); }
       if (it.name === 'make_quiz' && DQ.quizBusy) return Promise.resolve({ call_id: it.call_id, quiet: true, output: { ok: true, note: 'A quiz is already on its way to the student. Say nothing more now and wait for the result.' } });
       if (it.name === 'make_quiz') DQ.quizBusy = true;
       return self.loadQuiz(it.name === 'make_test' ? 'test' : 'quiz', args.topic, args.count, String(args.pending || '').trim().slice(0, 300)).then(function (d) {
@@ -770,6 +788,11 @@
     }
     if (it.name === 'progress') {
       var DG = self.dirState();
+      if (typeof args.step === 'number' && DG.outline && args.step > DG.step && !self.stepCleared() && !self.stepTaught() &&
+          !(args.known === true && DG.turns >= 1) && !(Array.isArray(args.outline) && args.outline.length)) {
+        self.log('step-held', 'progress to ' + args.step + ' before step ' + DG.step + ' was taught');
+        return Promise.resolve({ call_id: it.call_id, output: { ok: false, held: true, note: self.teachMore() } });
+      }
       if (typeof args.step === 'number' && DG.outline && args.step > DG.step && !self.stepCleared()) {
         // moving on before the step's quiz: the page holds the step and starts the quiz (the model forgot it every time before)
         if (!DG.quizBusy) self.stepQuiz('progress', true);
@@ -841,6 +864,7 @@
     // one request for the whole cue sheet (it used to be one round trip per cue: 2-8 s before the board could move)
     var handle = function (d, k, g) {
           if (!d.ok) { errors.push(d.error || 'could not draw'); return; }
+          if (d.not_drawn) errors.push(d.not_drawn);
           if (d.from == null) { kept = true; return; }
           var q = { from: d.from, beat: d.beat, at: Date.now(), hold: false };
           if (spoke) {
@@ -867,6 +891,7 @@
     }).catch(function () { errors.push('connection problem, try once more'); });
     return chain.then(function () {
       var out = { ok: queued > 0 || kept };
+      if (queued > 0 && self.classOn) self.dirState().boards++;
       if (!out.ok) { out.error = errors[0] || 'nothing was drawn'; return { call_id: it.call_id, output: out }; }
       if (kept) out.page_kept = 'The page is already on the board and stays there. Do not show it again; just point at it.';
       if (pv) {

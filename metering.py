@@ -843,7 +843,8 @@ def voice_week_status(db, uid, plan, now=None):
     left = max(0, limit - used)
     chunk = int(base / BORROW_PARTS)
     next_limit = base - into.get(w, 0) if w < VOICE_WEEKS - 1 else 0
-    can = (w < VOICE_WEEKS - 1 and chunk > 0 and next_limit >= chunk and limit > 0 and used >= limit * BORROW_WHEN_USED)
+    # offered only when it really gives voice back (a student far over this week's amount would borrow and still have none)
+    can = (w < VOICE_WEEKS - 1 and chunk > 0 and next_limit >= chunk and limit > 0 and used >= limit * BORROW_WHEN_USED and used < limit + chunk)
     return {'week': w + 1, 'limit': limit, 'used': used, 'left': left,
             'pct_used': 100 if limit <= 0 else min(100, int(round(used * 100.0 / limit))),
             'resets_at': resets, 'borrowed': into.get(w, 0), 'can_borrow': bool(can), 'borrow_micro': chunk if can else 0,

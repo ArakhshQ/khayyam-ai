@@ -252,6 +252,15 @@
         if (qi <= 0) return;
         var ip = self.paintImage(ctx, it, st, qi);
         if (ip) pen = ip;
+      } else if (it.t === 'g') {
+        // an illustration: drawn whole at its progress each frame (lines, then colour), so its own earlier frame is wiped first
+        var qg = instant ? 1 : KB.clamp((t - it.t0) / it.d, 0, 1);
+        if (qg <= 0 || st.ended) return;
+        self.setLogical(ctx);
+        if (st.started) ctx.clearRect(it.x - 8, it.y - 8, it.w + 16, it.h + 16);
+        var gp = KB.drawArt(ctx, it.plan, qg, function (c, col) { return self.pattern(c, col); });
+        st.started = true; if (qg >= 1) st.ended = true;
+        if (gp) pen = gp;
       } else if (it.t === 'x') {
         var q = instant ? 1 : KB.clamp((t - it.t0) / it.d, 0, 1);
         if (q <= 0) return;
@@ -335,6 +344,38 @@
     }
     ctx.globalAlpha = 1;
   };
+  // a moving thing: an illustration from the library when it has one, else the line icon
+  P.body = function (c, a, strokes, art, x, y, size, rot, col, w) {
+    if (art) {
+      var spr = KB.artSprite(art, size * this.S); if (!spr) return;
+      c.save(); c.translate(x, y); if (rot) c.rotate(rot);
+      var k = 1 / this.S; c.drawImage(spr.canvas, -spr.canvas.width * k / 2, -spr.canvas.height * k / 2, spr.canvas.width * k, spr.canvas.height * k);
+      c.restore(); return;
+    }
+    this.strokesAt(c, strokes, x, y, size, rot, col, w);
+  };
+  // arrows that travel with a moving thing: a force (fixed length) or its speed (grows as it speeds up), each with a short name
+  P.bodyArrows = function (c, a, x, y, size, speed) {
+    if (!a.arrows || !a.arrows.length) return;
+    var self = this, D = { down: [0, 1], up: [0, -1], left: [-1, 0], right: [1, 0] };
+    a.arrows.forEach(function (ar, i) {
+      var d = D[ar.dir] || D.down, len = ar.kind === 'speed' ? size * (.2 + 1.3 * KB.clamp(speed, 0, 1)) : size * 1.1;
+      if (len < 6) return;
+      var off = (i - (a.arrows.length - 1) / 2) * size * .35, sx = x + d[1] * off + d[0] * size * .55, sy = y + d[0] * off + d[1] * size * .55;
+      var ex = sx + d[0] * len, ey = sy + d[1] * len, ang = Math.atan2(ey - sy, ex - sx), hs = Math.min(16, 6 + len * .18);
+      c.strokeStyle = ar.color; c.fillStyle = ar.color; c.lineWidth = 4.2; c.lineCap = 'round'; c.globalAlpha = .95;
+      c.beginPath(); c.moveTo(sx, sy); c.lineTo(ex - Math.cos(ang) * hs * .6, ey - Math.sin(ang) * hs * .6); c.stroke();
+      c.beginPath(); c.moveTo(ex, ey); c.lineTo(ex - Math.cos(ang - .45) * hs, ey - Math.sin(ang - .45) * hs); c.lineTo(ex - Math.cos(ang + .45) * hs, ey - Math.sin(ang + .45) * hs); c.closePath(); c.fill();
+      if (ar.label) {
+        var fs = 24 * ((self.profile && self.profile.ts) || 1);
+        c.font = '700 ' + fs + 'px ' + KB.FAM.body; c.textBaseline = 'middle'; c.direction = 'rtl';
+        var lx = ex + (d[0] ? d[0] * 10 : 12), ly = ey + (d[1] ? -d[1] * len * .5 : -16);
+        c.textAlign = d[0] < 0 ? 'right' : 'left'; if (d[0] < 0) lx = ex - 10;
+        c.fillText(ar.label, d[0] ? (sx + ex) / 2 : lx, d[0] ? sy - 18 : ly);
+      }
+      c.globalAlpha = 1;
+    });
+  };
   P.drawAnims = function () {
     var c = this.cx.anim, S = this.S;
     c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, this.pxW, this.pxH); c.setTransform(S, 0, 0, S, 0, 0);
@@ -346,7 +387,7 @@
       var col = a.color, k = a.anim, sz = a.size * f.s;
       if (k === 'move') {
         var q = KB.ease(p), fr = A.from || [10, 50], to = A.to || [90, 50], pos = L(fr[0] + (to[0] - fr[0]) * q, fr[1] + (to[1] - fr[1]) * q);
-        self.strokesAt(c, a.iconStrokes, pos[0], pos[1] + (A.hop ? -Math.abs(Math.sin(p * Math.PI * (A.hop | 0))) * 10 : 0), sz, (A.spin ? p * TAU * A.spin : 0), col, 3.2);
+        var my = pos[1] + (A.hop ? -Math.abs(Math.sin(p * Math.PI * (A.hop | 0))) * 10 : 0); self.body(c, a, a.iconStrokes, a.art, pos[0], my, sz, (A.spin ? p * TAU * A.spin : 0), col, 3.2); self.bodyArrows(c, a, pos[0], my, sz, p < 1 ? 1 : 0);
       } else if (k === 'fall') {
         var x0 = A.x != null ? A.x : 50, y0 = A.from_y != null ? A.from_y : 10, y1 = A.to_y != null ? A.to_y : 82, y;
         var fall = .6, tt = p;
@@ -354,14 +395,14 @@
         else { var b = (tt - fall) / (1 - fall); y = y1 - Math.abs(Math.sin(b * Math.PI * 2.5)) * (y1 - y0) * .22 * (1 - b); }
         var gp = L(x0, y1 + a.size * .55);
         var gs = [[[50 - 30, 50], [50 + 30, 50]]]; self.strokesAt(c, gs, gp[0], gp[1], 100 * f.s * .6, 0, '#a8c4b7', 2.4);
-        var pp = L(x0, y); self.strokesAt(c, a.iconStrokes, pp[0], pp[1], sz, tt < fall ? p * 3 : 0, col, 3.2);
+        var pp = L(x0, y); self.body(c, a, a.iconStrokes, a.art, pp[0], pp[1], sz, a.art ? 0 : (tt < fall ? p * 3 : 0), col, 3.2); self.bodyArrows(c, a, pp[0], pp[1], sz, tt < fall ? tt / fall : 0);
       } else if (k === 'swing') {
         var piv = L(50, 8), len = (A.len != null ? A.len : 62) * f.s, amp = (A.angle != null ? A.angle : 35) * Math.PI / 180, per = A.period != null ? A.period : 2.4;
         var th = amp * Math.cos(TAU * t / per);
         var bx = piv[0] + Math.sin(th) * len, by = piv[1] + Math.cos(th) * len;
         self.strokesAt(c, [[[0, 0], [100, 0]]], piv[0], piv[1] - 2, 36 * f.s, 0, '#e8e4d2', 3.4);
         c.strokeStyle = self.pattern(c, col); c.lineWidth = 2.6; c.globalAlpha = .9; c.beginPath(); c.moveTo(piv[0], piv[1]); c.lineTo(bx, by); c.stroke(); c.globalAlpha = 1;
-        self.strokesAt(c, a.iconStrokes, bx, by + sz * .35, sz * .75, 0, col, 3.2);
+        self.body(c, a, a.iconStrokes, a.art, bx, by + sz * .35, sz * .75, 0, col, 3.2);
       } else if (k === 'orbit') {
         var ctr = L(50, 50);
         var cst = KB.iconStrokes(A.icon && KB.own(KB.ICONS, A.icon) ? A.icon : 'sun', 3);
@@ -369,9 +410,9 @@
           var r = bd.r * f.s;
           c.strokeStyle = self.pattern(c, '#8fb3a3'); c.lineWidth = 1.8; c.globalAlpha = .55; c.setLineDash([6, 8]); c.beginPath(); c.arc(ctr[0], ctr[1], r, 0, TAU); c.stroke(); c.setLineDash([]); c.globalAlpha = 1;
           var ang = TAU * t / bd.period - Math.PI / 2;
-          self.strokesAt(c, bd.strokes, ctr[0] + Math.cos(ang) * r, ctr[1] + Math.sin(ang) * r, bd.size * f.s * 2, ang, col, 3);
+          self.body(c, a, bd.strokes, bd.art, ctr[0] + Math.cos(ang) * r, ctr[1] + Math.sin(ang) * r, bd.size * f.s * 2, bd.art ? 0 : ang, col, 3);
         });
-        self.strokesAt(c, cst, ctr[0], ctr[1], 24 * f.s, 0, KB.color('yellow'), 3.2);
+        self.body(c, a, cst, a.art || (KB.own(KB.ICONS, A.icon || 'sun') ? null : null), ctr[0], ctr[1], (a.art ? 38 : 24) * f.s, 0, KB.color('yellow'), 3.2);
       } else if (k === 'wave') {
         var amp2 = (A.amp != null ? A.amp : 22) * f.s, cyc = A.cycles != null ? A.cycles : 2, per2 = A.period != null ? A.period : 2, pts = [], n = 90, mid = L(0, 50)[1], x0w = f.ox, wd = 100 * f.s;
         for (var i = 0; i <= n; i++) { var u2 = i / n; pts.push([x0w + wd * u2, mid + Math.sin(TAU * (cyc * u2 - t / per2)) * amp2 * (A.fade ? (1 - u2 * .6) : 1)]); }
@@ -379,10 +420,10 @@
         c.lineWidth = 1.6; c.globalAlpha = .45; c.setLineDash([5, 7]); c.beginPath(); c.moveTo(x0w, mid); c.lineTo(x0w + wd, mid); c.stroke(); c.setLineDash([]); c.globalAlpha = 1;
       } else if (k === 'grow') {
         var cg = L(50, 50), q2 = KB.ease(p);
-        self.strokesAt(c, a.iconStrokes, cg[0], cg[1] + (1 - q2) * sz * .3, sz * (.15 + .85 * q2), 0, col, 3.2);
+        self.body(c, a, a.iconStrokes, a.art, cg[0], cg[1] + (1 - q2) * sz * .3, sz * (.15 + .85 * q2), 0, col, 3.2);
       } else if (k === 'spin') {
         var cs2 = L(A.at ? A.at[0] : 50, A.at ? A.at[1] : 50);
-        self.strokesAt(c, a.iconStrokes, cs2[0], cs2[1], sz, TAU * (A.turns != null ? A.turns : 1) * (a.loop ? t / (A.period || 2) : p), col, 3.2);
+        self.body(c, a, a.iconStrokes, a.art, cs2[0], cs2[1], sz, TAU * (A.turns != null ? A.turns : 1) * (a.loop ? t / (A.period || 2) : p), col, 3.2);
       } else if (k === 'count') {
         var v = a.from + (a.to - a.from) * KB.ease(p), s = String(Math.round(v)), fs = (A.fontSize != null ? A.fontSize : 80) * f.s, ct = L(50, 50);
         var txt = (A.digits === 'en') ? s : KB.faDigits(s);
@@ -499,7 +540,7 @@
     if (this.atEnd && this.sceneIdx < m.scenes.length - 1) { this.atEnd = false; this.gotoScene(this.sceneIdx + 1, true); }
   };
   P.liveAnim = function (a, instant) {
-    return { id: a.id, anim: a.anim, a: a.a, f: a.f, size: a.size, dur: a.dur, loop: a.loop, color: a.color, iconStrokes: a.iconStrokes, shape: a.shape, from: a.from, to: a.to, bodies: a.bodies, t0: instant ? this.clock - a.dur - 1 : this.clock };
+    return { id: a.id, anim: a.anim, a: a.a, f: a.f, size: a.size, dur: a.dur, loop: a.loop, color: a.color, iconStrokes: a.iconStrokes, art: a.art, arrows: a.arrows, shape: a.shape, from: a.from, to: a.to, bodies: a.bodies, t0: instant ? this.clock - a.dur - 1 : this.clock };
   };
   P.startScene = function () {
     var sc0 = this.model.scenes[this.sceneIdx];

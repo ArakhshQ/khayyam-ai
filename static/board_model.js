@@ -402,6 +402,10 @@
       if (typeof a.target === 'string' && ids[a.target] && ids[a.target].bbox) {
         if (!alive[a.target]) { gone.push(a.target); return null; }
         var tg = ids[a.target];
+        if (tg.art && typeof a.part === 'string') {                              // a named part of an illustration ("nucleus")
+          var it0 = tg.items[0], nb = it0 && it0.plan ? it0.plan.named[a.part.trim().toLowerCase()] : null;
+          return nb ? nb.slice() : tg.bbox;
+        }
         if (tg.img && Array.isArray(a.rbox) && a.rbox.length === 4) {          // a named part of a picture (thousandths of the picture)
           var im = tg.img, rb = a.rbox.map(Number), cr = im.crop;
           if (cr) { rb = [(rb[0] - cr[0]) / cr[2] * 1000, (rb[1] - cr[1]) / cr[3] * 1000, rb[2] / cr[2] * 1000, rb[3] / cr[3] * 1000]; }
@@ -472,6 +476,19 @@
       return { el: el };
     }
 
+    /* ----- an illustration from the library, drawn by hand: lines first, then colour ----- */
+    function buildArt(a) {
+      var name = KB.artName && KB.artName(str(a.art || a.name, 40));
+      if (!name) { warnings.push('unknown art ' + str(a.art || a.name, 40)); return null; }
+      var b = resolveBox(a, 'b'), el = mkEl(a, 'art', 'g'), m = Math.min(14, b[2] * .06, b[3] * .06);
+      var plan = KB.artPlan(name, [b[0] + m, b[1] + m, b[2] - 2 * m, b[3] - 2 * m], el.seed, a.flip === true);
+      if (!plan) return null;
+      el.items.push({ t: 'g', plan: plan, x: plan.x, y: plan.y, w: plan.w, h: plan.h, t0: 0, d: plan.dur });
+      el.dur = plan.dur; el.bbox = [plan.x, plan.y, plan.w, plan.h]; el.art = name;
+      el.img = { key: null, art: name, src: '', x: plan.x, y: plan.y, w: plan.w, h: plan.h, crop: null };      // so names can be written beside its parts
+      return { el: el };
+    }
+
     /* ----- the student's turn: a dashed box where the student is asked to write ----- */
     function buildYourTurn(a) {
       var zn = KB.own(Z, a.zone) ? a.zone : 'a', el = mkEl(a, 'yourturn', 'y'), box = resolveBox({ zone: zn }, 'a'), sd = el.seed;
@@ -503,6 +520,10 @@
       ['from', 'to'].forEach(function (k) { if (Array.isArray(a[k])) a[k] = [num(a[k][0], 50, 0, 100), num(a[k][1], 50, 0, 100)]; });
       var b = resolveBox(a, 'center'), f = fitSquare(b), kind = str(a.kind, 12);
       var an = { id: newId(a, 'a'), kind: 'anim', anim: kind, f: f, box: b, a: a, dur: num(a.dur, 3, .5, 20), loop: false, color: KB.color(a.color), seed: KB.hash(kind + (auto + 1)) };
+      var artN = KB.artName ? KB.artName(str(a.art, 40)) : null;
+      if (!artN && a.icon && !KB.own(KB.ICONS, a.icon) && KB.artName) artN = KB.artName(str(a.icon, 40));
+      an.art = artN || null;
+      if (Array.isArray(a.arrows)) an.arrows = a.arrows.slice(0, 3).filter(function (x) { return x && typeof x === 'object'; }).map(function (x) { return { kind: x.kind === 'speed' ? 'speed' : 'force', dir: ['down', 'up', 'left', 'right'].indexOf(x.dir) >= 0 ? x.dir : 'down', label: str(x.label, 20), color: KB.color(x.color || (x.kind === 'speed' ? 'blue' : 'red')) }; });
       var ic = KB.own(KB.ICONS, a.icon) ? a.icon : 'ball';
       an.icon = ic; an.iconStrokes = KB.iconStrokes(ic, an.seed);
       an.size = num(a.size, 22, 6, 50);
@@ -511,7 +532,7 @@
       if (['move', 'fall', 'swing', 'orbit', 'wave', 'grow', 'fill', 'count', 'spin'].indexOf(kind) < 0) { warnings.push('unknown anim ' + kind); return null; }
       if (kind === 'fill') an.shape = a.shape === 'bar' ? 'bar' : (a.shape === 'pie' ? 'pie' : 'cup');
       if (kind === 'count') { an.from = num(a.from, 0, -1e6, 1e6); an.to = num(a.to, 10, -1e6, 1e6); }
-      if (kind === 'orbit') an.bodies = (Array.isArray(a.bodies) ? a.bodies : [{ r: 30, period: 4, icon: 'ball' }]).slice(0, 4).map(function (bd, i) { return { r: num(bd.r, 30, 8, 48), period: num(bd.period, 4, 1, 30), icon: KB.own(KB.ICONS, bd.icon) ? bd.icon : 'ball', size: num(bd.size, 12, 4, 30), strokes: KB.iconStrokes(KB.own(KB.ICONS, bd.icon) ? bd.icon : 'ball', an.seed + i) }; });
+      if (kind === 'orbit') an.bodies = (Array.isArray(a.bodies) ? a.bodies : [{ r: 30, period: 4, icon: 'ball' }]).slice(0, 4).map(function (bd, i) { return { r: num(bd.r, 30, 8, 48), period: num(bd.period, 4, 1, 30), icon: KB.own(KB.ICONS, bd.icon) ? bd.icon : 'ball', art: KB.artName ? (KB.artName(str(bd.art || '', 40)) || (KB.own(KB.ICONS, bd.icon) ? null : KB.artName(str(bd.icon || '', 40)))) : null, size: num(bd.size, 12, 4, 30), strokes: KB.iconStrokes(KB.own(KB.ICONS, bd.icon) ? bd.icon : 'ball', an.seed + i) }; });
       ids[an.id] = an; created.push(an.id);
       return { anim: an };
     }
@@ -545,7 +566,7 @@
     /* ───────── scenes ───────── */
     function speechSecs(s) { return Math.max(1.8, str(s, 1200).length / SPEECH_CPS); }
     var BUILD = { text: buildText, math: buildMath, line: buildShape, arrow: buildShape, rect: buildShape, circle: buildShape, ellipse: buildShape, poly: buildShape, path: buildShape, icon: buildShape,
-                  yourturn: buildYourTurn, pie: buildPie, bars: buildBars, numberline: buildNumberline, graph: buildGraph, table: buildTable, dots: buildDots, mark: buildMark, anim: buildAnim, image: buildImage };
+                  yourturn: buildYourTurn, pie: buildPie, bars: buildBars, numberline: buildNumberline, graph: buildGraph, table: buildTable, dots: buildDots, mark: buildMark, anim: buildAnim, image: buildImage, art: buildArt };
     var scenes = Array.isArray(lesson.scenes) ? lesson.scenes.slice(0, 800) : [];
 
     /* ----- automatic layout (live class): text stacks in column "a", pictures go into slots of column "b" ----- */

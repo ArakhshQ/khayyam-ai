@@ -29,6 +29,7 @@ from flask_limiter import Limiter
 from werkzeug.middleware.proxy_fix import ProxyFix
 import router as khr
 import poetry_search
+import personality
 import media as media_store
 import chat_tools
 import metering as metering_mod
@@ -223,6 +224,9 @@ with app.app_context():
           'chat_plan_expires_at':'TIMESTAMP',
           'tutor_plan':"VARCHAR(20) DEFAULT 'free'",
           'tutor_plan_expires_at':'TIMESTAMP',
+          'personality':'VARCHAR(20)',
+          'personality_address':'VARCHAR(8)',
+          'personality_note':'VARCHAR(200)',
         }
         for name,typ in additions.items():
             if name not in columns:
@@ -1776,8 +1780,31 @@ def api_me():
             "tutor_plan": active_tutor_plan(current_user),
             "chat_plan_expires_at":  current_user.chat_plan_expires_at.isoformat() if current_user.chat_plan_expires_at else None,
             "tutor_plan_expires_at": current_user.tutor_plan_expires_at.isoformat() if current_user.tutor_plan_expires_at else None,
+            "personality": current_user.personality if current_user.personality in personality.PRESETS else None,
         })
     return jsonify({"logged_in": False})
+
+
+@app.route("/api/personality", methods=["GET", "POST"])
+@login_required
+@limiter.limit("30 per hour", methods=["POST"])
+def api_personality():
+    """How Khayyam talks with this student, for the chat and the tutor alike (personality.py)."""
+    if request.method == "GET":
+        return jsonify(personality.state(current_user))
+    data = request.get_json(silent=True) or {}
+    pid = data.get("personality")
+    if pid not in personality.PRESETS:
+        return jsonify(error="این شخصیت وجود ندارد."), 400
+    addr = data.get("address") if data.get("address") in personality.ADDRESS else "shoma"
+    note, err = personality.clean_note(data.get("note"))
+    if err:
+        return jsonify(error=err), 400
+    current_user.personality = pid
+    current_user.personality_address = addr
+    current_user.personality_note = note or None
+    db.session.commit()
+    return jsonify(ok=True, **personality.state(current_user))
 
 @app.route("/api/usage")
 @login_required
@@ -2166,6 +2193,8 @@ def _chat_prepare(allow_tools=False):
     else:
         user_memories = get_user_memories(user_id) if user_id else None
         system_prompt = build_system_prompt(user_memories, user_message, intent['kind'], intent['level'])
+        if current_user.is_authenticated:
+            system_prompt += personality.prompt_block(current_user)          # at the end, so the shared start of the prompt stays cached
         if not has_doc and not image_b64:
             try:   # verified poems from the local collection (poetry_search.py); never blocks the chat
                 poem_ctx = poetry_search.build_context(user_message, history, intent['kind'])
@@ -3726,6 +3755,7 @@ def _voice_context(data):
         if history:
             context = "\n".join(f"{m.role}: {m.content[:800]}" for m in history)
             prompt += "\nRecent chat context (do not read aloud):\n" + context
+        prompt += personality.prompt_block(current_user)
         return mode, {"conversation_id": conv.id if conv else None}, prompt
 
     subject = str(data.get("subject") or "")
@@ -3749,6 +3779,7 @@ def _voice_context(data):
     if history:
         prompt += "\nRecent lesson context (do not read aloud):\n" + "\n".join(
             f"{m.get('role')}: {str(m.get('content', ''))[:700]}" for m in history)
+    prompt += personality.prompt_block(current_user)
     return mode, {"subject": subject, "topic_key": topic_key, "level": level}, prompt
 
 

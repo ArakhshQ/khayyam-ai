@@ -1522,6 +1522,7 @@
 
   fetch('/api/me').then(function (r) { return r.json(); }).then(function (d) {
     if (!d || !d.logged_in) return;
+    if (window.KhyPersona) window.KhyPersona.maybeAsk(d);
     $('auth-buttons').style.display = 'none';
     var menu = $('user-menu'); menu.style.display = 'flex';
     $('nav-username').textContent = d.username;
