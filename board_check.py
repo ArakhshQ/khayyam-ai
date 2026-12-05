@@ -344,6 +344,8 @@ def _clean_op(raw, mapping, known):
             out['slot'] = int(sl)
         if raw.get('big') is True or (raw.get('big') is not False and 'slot' not in out and 'crop' not in out):
             out['big'] = True
+        if info.get('made'):
+            out['made'] = True             # the teacher's own picture: a clear removes it (only the student's page stays)
         return out
 
     if op not in ('text', 'math', 'mark', 'point', 'erase', 'wait'):
@@ -655,8 +657,8 @@ def clean_beat(raw, prefix='b', known_ids=(), images=None, image_of=None, art_of
 
 
 def _keeps_page(op):
-    """A whole page or photo shown big stays on the board when the notes are cleared."""
-    return op.get('op') == 'image' and op.get('big') is True and not op.get('crop')
+    """The student's whole page or photo, shown big, stays on the board when the notes are cleared (a picture the teacher made does not)."""
+    return op.get('op') == 'image' and op.get('big') is True and not op.get('crop') and not op.get('made')
 
 
 def _replay(beats):

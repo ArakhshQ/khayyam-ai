@@ -4246,6 +4246,11 @@ def create_live_voice_session():
     if mode == "class":
         payload["session"]["tools"] = (app.config["CLASS_VOICE"].get("tools_fn") or (lambda: app.config["CLASS_VOICE"]["tools"]))()
         payload["session"]["tool_choice"] = "auto"
+        # how deeply the teacher thinks before it answers, chosen by the student on the class page ("" = the model's own default).
+        # Deeper thinking answers harder questions better but takes longer and uses the class voice allowance faster.
+        think = data.get("thinking")
+        if think in ("low", "medium", "high"):
+            payload["session"]["reasoning"] = {"effort": think}
     user_hash = hashlib.sha256(f"khayyam:{current_user.id}".encode()).hexdigest()
     def _secret_request():
         return urllib.request.Request(
@@ -4259,10 +4264,11 @@ def create_live_voice_session():
             with urllib.request.urlopen(_secret_request(), timeout=20) as response:
                 result = json.loads(response.read().decode())
         except urllib.error.HTTPError as first:
-            if first.code != 400 or not tuned:
+            if first.code != 400 or not (tuned or "reasoning" in payload["session"]):
                 raise
-            app.logger.warning("Realtime refused the noise settings (HTTP 400); retrying without them")
+            app.logger.warning("Realtime refused the extra session settings (HTTP 400); retrying without the noise tuning and the thinking level")
             payload["session"]["audio"]["input"] = plain_input
+            payload["session"].pop("reasoning", None)
             with urllib.request.urlopen(_secret_request(), timeout=20) as response:
                 result = json.loads(response.read().decode())
         # Persist the session before issuing a receipt; all batches use one conversation.

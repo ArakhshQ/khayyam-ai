@@ -87,7 +87,7 @@
       return prev.then(function () {
         var tries = 0;
         function go() {
-          return post('/api/voice/session', { mode: 'class', class_id: o.classId }).then(function (r) {
+          return post('/api/voice/session', { mode: 'class', class_id: o.classId, thinking: global.KHY_THINK || '' }).then(function (r) {
             if (r.__status === 429 && /another session/i.test(String(r.error || '')) && tries++ < 4) {
               return new Promise(function (res) { setTimeout(res, 1500); }).then(go);
             }

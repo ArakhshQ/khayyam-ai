@@ -14,7 +14,8 @@
   function fresh() {
     return { pc: null, dc: null, mic: null, audio: null, sid: null, cls: null, board: null, beats: [], backend: '', rates: null,
              t0: 0, secs: 0, closed: false, started: false, lastAct: 0, timer: null, reportAt: 0, muted: false,
-             use: { input: 0, cached: 0, output: 0, responses: 0 }, dl: {}, st: { deleg: 0, first: [], done: [], ok: 0, err: 0 },
+             use: { input: 0, cached: 0, output: 0, responses: 0 }, dl: {}, st: { deleg: 0, first: [], done: [], ok: 0, err: 0, server: [] },
+             drawQ: Promise.resolve(), problems: [], lastDigest: null,
              lastWho: '', bubble: null };
   }
   function post(u, b) {
@@ -58,7 +59,7 @@
     $('s-total').textContent = money(tot) + ' · ' + money(secs > 5 ? tot / (secs / 60) : 0) + '/min';
     $('s-deleg').textContent = String(S.st.deleg);
     $('s-lat').textContent = avg(S.st.first); $('s-done').textContent = avg(S.st.done);
-    $('s-board').textContent = S.st.ok + ' / ' + S.st.err;
+    $('s-board').textContent = S.st.ok + ' / ' + S.st.err + (S.st.server.length ? ' · ' + avg(S.st.server) : '');
     $('s-tok').textContent = S.use.input + ' / ' + S.use.cached + ' / ' + S.use.output;
   }
   function controls(on) {
@@ -73,20 +74,35 @@
   }
 
   /* ---------- the backend's tools ---------- */
+  // The brain does not wait for our server to check and save a drawing (2-4 s on the server): it gets an answer at once and goes on
+  // to its words, while the drawing is checked, saved and drawn here in order. A problem found by the server reaches the brain with
+  // its next board call (and the board shows only what passed the check).
   function runTool(name, args) {
     var id = S.cls;
     if (name === 'board') {
-      var ops = Array.isArray(args.ops) ? args.ops : [];
-      return post('/api/class/' + id + '/draw', { ops: ops, clear: args.clear === true }).then(function (d) {
-        if (!d.ok) { S.st.err++; return { ok: false, error: d.error || 'nothing was drawn' }; }
-        if (d.from != null && d.beat) {
-          S.beats[d.from] = d.beat; S.st.ok++;
-          try { S.board.setTimeline(d.from, [d.beat]); S.board.gotoScene(d.from, true); } catch (e) { log('!', 'board: ' + e.message); }
-        }
-        var out = { ok: true, on_board: d.on_board };
-        if (d.not_drawn) out.not_drawn = d.not_drawn;
-        return out;
-      });
+      var ops = Array.isArray(args.ops) ? args.ops : [], clear = args.clear === true;
+      if (!clear && ops.every(function (o) { return o && (o.op === 'wait' || !o.op); })) {
+        var w = { ok: true, note: 'Nothing was drawn (only "wait"). For a reply with nothing new to show, answer without the board.' };
+        if (S.problems.length) w.problems_with_earlier_board_calls = S.problems.splice(0);
+        return Promise.resolve(w);
+      }
+      var out = { ok: true, drawing: true, note: 'It is being drawn now. Use the ids you gave to point at, label or erase things later.' };
+      if (S.lastDigest) out.on_board_before = S.lastDigest;
+      if (S.problems.length) out.problems_with_earlier_board_calls = S.problems.splice(0);
+      var t0 = Date.now();
+      S.drawQ = S.drawQ.then(function () {
+        return post('/api/class/' + id + '/draw', { ops: ops, clear: clear }).then(function (d) {
+          S.st.server.push(Date.now() - t0);
+          if (!d.ok) { S.st.err++; S.problems.push('NOT drawn: ' + (d.error || 'nothing valid') + ' (ops: ' + JSON.stringify(ops).slice(0, 160) + ')'); log('!', 'board refused: ' + d.error); return; }
+          if (d.on_board) S.lastDigest = d.on_board;
+          if (d.not_drawn) S.problems.push(d.not_drawn);
+          if (d.from != null && d.beat) {
+            S.beats[d.from] = d.beat; S.st.ok++;
+            try { S.board.setTimeline(d.from, [d.beat]); S.board.gotoScene(d.from, true); } catch (e) { log('!', 'board: ' + e.message); }
+          }
+        });
+      }).catch(function (e) { S.st.err++; S.problems.push('NOT drawn: connection problem'); log('!', 'draw failed: ' + (e && e.message)); }).then(render);
+      return Promise.resolve(out);
     }
     if (name === 'make_picture') {
       if (!CFG.gemini) return Promise.resolve({ ok: false, error: 'Pictures are off on this server. Use a library drawing ("art") instead.' });

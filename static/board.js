@@ -583,7 +583,7 @@
       if (bb[2] > 1) this.fxs.push({ start: this.clock, end: this.clock + a.dur, draw: function (c, q) { self.drawEraser(c, bb, q); }, done: null });
     } else if (a.type === 'point') {
       var b = a.box, self2 = this;
-      this.flyPointer(b, a.label);
+      this.flyPointer(b, a.label, a.target);
       this.fxs.push({ start: this.clock, end: this.clock + a.dur, draw: function (c, q) {
         if (q < .3) return;                                    // the ring appears when the pointer arrives
         var u = (q - .3) / .7, rad = 14 + Math.sin(u * Math.PI * 4) * 5, cx = b[0] + b[2] / 2, cy = b[1] + b[3] / 2;
@@ -592,11 +592,13 @@
     }
   };
   /* ───────── the teacher's pointer: flies to a part of the board, like a hand reaching to show you something ───────── */
-  P.flyPointer = function (box, label) {
+  // the pointer shows the part, rests there for a few seconds, then fades away by itself (it never stays up for the rest of the class)
+  var PTR_HOLD = 4.5, PTR_FADE = .6;
+  P.flyPointer = function (box, label, target) {
     var tx = box[0] + box[2] * .55, ty = box[1] + box[3] * .6, W = this.model ? this.model.W : 1000, H = this.model ? this.model.H : 600;
     var from = this.ptr ? [this.ptr.tx, this.ptr.ty] : [W * .62, H + 30];
     var dist = Math.hypot(tx - from[0], ty - from[1]);
-    this.ptr = { fx: from[0], fy: from[1], tx: tx, ty: ty, t0: performance.now() / 1000, fly: KB.clamp(.35 + dist / 900, .45, 1.0), arc: Math.min(110, dist * .22), label: label || '', seen: 0 };
+    this.ptr = { fx: from[0], fy: from[1], tx: tx, ty: ty, t0: performance.now() / 1000, fly: KB.clamp(.35 + dist / 900, .45, 1.0), arc: Math.min(110, dist * .22), label: label || '', seen: 0, target: target || null };
     this.fxBusy = true; this.animDirty = true; if (!this.raf) this.raf = requestAnimationFrame(this._tick);
   };
   P.drawPointer = function (c) {
@@ -605,12 +607,14 @@
     var ease = function (v) { return v < .5 ? 2 * v * v : 1 - Math.pow(-2 * v + 2, 2) / 2; };
     var at = function (v) { var e = ease(v); return [p.fx + (p.tx - p.fx) * e, p.fy + (p.ty - p.fy) * e - Math.sin(Math.PI * e) * p.arc]; };
     var pos = at(q), nxt = at(Math.min(1, q + .03)), flying = q < 1;
+    var rested = now - p.t0 - p.fly, fade = flying ? 1 : KB.clamp(1 - (rested - PTR_HOLD) / PTR_FADE, 0, 1);
+    if (fade <= 0) { this.ptr = null; return false; }
     var ang = Math.atan2(nxt[1] - pos[1], nxt[0] - pos[0]), rest = -2.36;
     var k = KB.clamp((q - .7) / .3, 0, 1), rot = flying && q < 1 ? ang * (1 - k) + rest * k : rest;
     if (!flying) { var bob = Math.sin((now - p.t0 - p.fly) * 3.2) * 1.6; pos = [p.tx + bob, p.ty + bob]; }
     var ps = KB.clamp((this.dpr / this.S) * .62, 1, 2.4);                // the pointer and its label stay readable on a small phone board
     var sc = (1 + .28 * Math.sin(Math.PI * ease(q))) * ps;
-    c.save(); c.translate(pos[0], pos[1]); c.rotate(rot); c.scale(sc, sc);
+    c.save(); c.globalAlpha = fade; c.translate(pos[0], pos[1]); c.rotate(rot); c.scale(sc, sc);
     c.shadowColor = 'rgba(31,42,55,.28)'; c.shadowBlur = 8; c.shadowOffsetY = 2;
     c.fillStyle = '#f5b400'; c.strokeStyle = 'rgba(31,42,55,.95)'; c.lineWidth = 2.2; c.lineJoin = 'round';
     c.beginPath(); c.moveTo(0, 0); c.lineTo(-30, -13); c.lineTo(-22, 0); c.lineTo(-30, 13); c.closePath(); c.fill(); c.shadowBlur = 0; c.stroke();
@@ -622,12 +626,12 @@
       var tw = c.measureText(p.label).width + 26 * ps, th = fs + 18 * ps;
       var bx = KB.clamp(pos[0] + 14 * ps, 6, W - tw - 6), by = KB.clamp(pos[1] + 26 * ps, 6, H - th - 6);
       var a = KB.clamp((now - p.t0 - p.fly) / .25, 0, 1);
-      c.globalAlpha = a; c.fillStyle = 'rgba(255,214,77,.97)'; c.strokeStyle = 'rgba(31,42,55,.85)'; c.lineWidth = 2;
+      c.globalAlpha = a * fade; c.fillStyle = 'rgba(255,214,77,.97)'; c.strokeStyle = 'rgba(31,42,55,.85)'; c.lineWidth = 2;
       var r = 12; c.beginPath(); c.moveTo(bx + r, by); c.lineTo(bx + tw - r, by); c.quadraticCurveTo(bx + tw, by, bx + tw, by + r); c.lineTo(bx + tw, by + th - r); c.quadraticCurveTo(bx + tw, by + th, bx + tw - r, by + th); c.lineTo(bx + r, by + th); c.quadraticCurveTo(bx, by + th, bx, by + th - r); c.lineTo(bx, by + r); c.quadraticCurveTo(bx, by, bx + r, by); c.closePath(); c.fill(); c.stroke();
       c.fillStyle = '#10241d'; c.textBaseline = 'middle'; c.textAlign = 'center'; c.direction = KB.RTL_RE.test(p.label) ? 'rtl' : 'ltr';
       c.fillText(p.label, bx + tw / 2, by + th / 2 + 1); c.restore();
     }
-    return flying || (p.label && now - p.t0 - p.fly < .3);
+    return flying || rested < PTR_HOLD + PTR_FADE;          // keep drawing until it has faded
   };
   P.eraseBox = function (a) {
     if (a.targets === 'all') return [0, 0, this.model.W, this.model.H];
@@ -663,7 +667,10 @@
     var self = this;
     if (this.studentClear) { var ids_ = this.model.ids; if (a.targets === 'all' || a.targets.filter(function (t) { return (ids_[t] || {}).kind !== 'mark'; }).length >= 2) this.studentClear(); }     // the teacher wiped the page: the student's writing on it goes too
     if (a.targets === 'all') { this.world = []; this.anims = []; this.ptr = null; }
-    else { this.world = this.world.filter(function (e) { return a.targets.indexOf(e.el.id) < 0; }); this.anims = this.anims.filter(function (e) { return a.targets.indexOf(e.id) < 0; }); }
+    else {
+      this.world = this.world.filter(function (e) { return a.targets.indexOf(e.el.id) < 0; }); this.anims = this.anims.filter(function (e) { return a.targets.indexOf(e.id) < 0; });
+      if (this.ptr && (!this.ptr.target || a.targets.indexOf(this.ptr.target) >= 0)) this.ptr = null;          // what it pointed at is gone
+    }
     var ink = this.cx.ink; ink.setTransform(1, 0, 0, 1, 0, 0); ink.clearRect(0, 0, this.pxW, this.pxH);
     this.world.forEach(function (e) { e.sts = null; self.finishEl(e); });
     var bb = r.bb; if (bb && bb[2] > 5) { this.ghosts.push([bb[0], bb[1], bb[2], bb[3], this.ghosts.length * 7 + 3]); if (this.ghosts.length > 8) this.ghosts.shift(); this.drawGhost(this.ghosts[this.ghosts.length - 1]); }

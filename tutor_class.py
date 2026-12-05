@@ -690,7 +690,7 @@ def register(app, *, db, limiter, login_required, current_user, metered, tier_of
         return out
 
     def image_map(mats):
-        return {m['key']: {'media': m['media'], 'w': m['w'], 'h': m['h'],
+        return {m['key']: {'media': m['media'], 'w': m['w'], 'h': m['h'], 'made': bool(m['meta'].get('made')),
                            'regions': {r['id']: r['box'] for r in (m['meta'].get('regions') or []) if r.get('id') and r.get('box')},
                            'parts': {r['part']: r['box'] for r in (m['meta'].get('regions') or []) if r.get('part') and r.get('box')}} for m in mats}
 
@@ -1331,12 +1331,16 @@ def register(app, *, db, limiter, login_required, current_user, metered, tier_of
                 return dict(ok=False, error='the board history is full; call board with clear:true is not possible now, keep talking instead')
             idx = len(beats)
             on_board = BC.live_image_map(beats)
-            ops, kept = BC.keep_open_pictures(ops, on_board)          # the page is already up: never wipe it just to draw it again
-            if kept and not ops and not clear:
-                return dict(ok=True, kept_page=True, on_board=BC.board_digest(beats), **{'from': None, 'beat': None})
             if (on_board or any(isinstance(o, dict) and o.get('op') == 'image' for o in ops)) and not mats_cache:
                 mats_cache.append(materials(cid))
             mats = mats_cache[0] if mats_cache else []
+            # the student's page is already up: never wipe it just to draw it again. A clear takes the teacher's own pictures away,
+            # so with a clear only the student's pages count as "already up" (a made picture asked for again is drawn again).
+            made = {m['key'] for m in mats if m['meta'].get('made')}
+            stays = {e: k for e, k in on_board.items() if not (clear and k in made)}
+            ops, kept = BC.keep_open_pictures(ops, stays)
+            if kept and not ops and not clear:
+                return dict(ok=True, kept_page=True, on_board=BC.board_digest(beats), **{'from': None, 'beat': None})
             b, _ids = BC.clean_beat({'say': '..', 'do': ops, 'clear': clear}, 'k%d_' % idx, BC.live_ids(beats),
                                     images=image_map(mats), image_of=on_board, art_of=BC.live_art_map(beats))
             missing = (b or {}).pop('missing_art', None) if b else None

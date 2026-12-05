@@ -467,7 +467,7 @@
       var crop = Array.isArray(a.crop) && a.crop.length === 4 ? a.crop.map(Number) : null;
       if (crop && crop.some(function (v) { return !isFinite(v); })) crop = null;
       el.img = { key: str(a.image, 8), src: src, x: x, y: y, w: w, h: h, crop: crop };
-      el.page = a.big === true && !crop;
+      el.page = a.big === true && !crop && a.made !== true;          // the student's own page or photo (a picture the teacher made is not a page)
       el.items.push({ t: 'i', src: src, x: x, y: y, w: w, h: h, crop: crop, t0: 0, d: 1.2 });
       el.dur = 1.2;
       strokesOf(el, KB.rectLines(x - 6, y - 6, w + 12, h + 12, sd), { color: KB.color('white'), w: 3.2, speed: 800 });
@@ -644,7 +644,7 @@
       var beat = { cell: null, bigTaken: false };
       var before = snap(); S.before = before;
       var ops = (Array.isArray(sc.do) ? sc.do : []).slice(0, 16), full = false;
-      var newPage = auto_ && ops.some(function (o) { return o && o.op === 'image' && o.big === true; });
+      var newPage = auto_ && ops.some(function (o) { return o && o.op === 'image' && o.big === true && o.made !== true; });      // the student's page (a made picture is drawn like any big drawing)
       if (S.clear || again) {
         var wn = (auto_ && !newPage) ? wipeNotes() : (wipeAll(), 'all');            // a clear keeps the student's page; only a new page replaces it
         S.wiped = true;
@@ -668,7 +668,7 @@
         }
         if (op === 'wait' || op === 'pause') { S.acts.push({ type: 'wait', natural: num(a.s, 1, .2, 6) }); continue; }
         if (op === 'point') {
-          var tb = targetBox(a); if (tb) S.acts.push({ type: 'point', box: tb, natural: auto_ ? (a.label ? 1.9 : 1.5) : (a.label ? 2.6 : 2.2), label: str(a.label, 40) });
+          var tb = targetBox(a); if (tb) S.acts.push({ type: 'point', box: tb, target: typeof a.target === 'string' ? a.target : null, natural: auto_ ? (a.label ? 1.9 : 1.5) : (a.label ? 2.6 : 2.2), label: str(a.label, 40) });
           else if (typeof a.target === 'string') S.dropped.push('point: ' + a.target + ' is no longer on the board');
           continue;
         }

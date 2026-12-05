@@ -1048,6 +1048,20 @@
   }
   // tell the student once (or again when they press the mic): why, what happens now, when the voice comes back
   var voiceOutSaid = false;
+  // how deeply the teacher thinks: remembered on this device, sent when the class voice starts
+  (function () {
+    var sel = $('think-level'); if (!sel) return;
+    var saved = ''; try { saved = localStorage.getItem('khy_think') || ''; } catch (e) {}
+    if (['', 'medium', 'high'].indexOf(saved) < 0) saved = '';
+    sel.value = saved; window.KHY_THINK = saved;
+    sel.addEventListener('change', function () {
+      window.KHY_THINK = sel.value; try { localStorage.setItem('khy_think', sel.value); } catch (e) {}
+      var live = window.__live && window.__live.active;
+      addMessage('ai', (sel.value === 'high' ? 'استاد از این به بعد خیلی عمیق فکر می‌کند: برای سوال‌های سخت بهتر است، اما جواب‌ها دیرتر می‌آیند و سهمیهٔ صدا زودتر تمام می‌شود.'
+        : sel.value === 'medium' ? 'استاد از این به بعد عمیق‌تر فکر می‌کند: جواب‌ها کمی دیرتر می‌آیند.' : 'استاد دوباره به اندازهٔ عادی فکر می‌کند و زودتر جواب می‌دهد.')
+        + (live ? ' این تغییر از وصل شدن بعدی صدا اثر می‌کند.' : ''));
+    });
+  })();
   function voiceOutNote(q, again) {
     if (voiceOutSaid && !again) return;
     voiceOutSaid = true;
