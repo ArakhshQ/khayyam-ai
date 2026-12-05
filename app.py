@@ -223,7 +223,7 @@ PLAN_NAMES = {
     'basic':   'ابتدایی — $15',
     'pro':     'حرفه‌ای — $30',
     'premium': 'پریمیوم — $60',
-    'tutor_pro': 'استاد حرفه‌ای — $90',
+    'tutor_pro': 'استاد حرفه‌ای — $59',
 }
 
 with app.app_context():
@@ -1666,7 +1666,7 @@ def admin_ai_log():
     return jsonify(recent_requests(db, 80))
 
 
-PLAN_PRICE_USD = {'free': 0, 'basic': 15, 'pro': 30, 'premium': 60, 'tutor_pro': 90}
+PLAN_PRICE_USD = {'free': 0, 'basic': 15, 'pro': 30, 'premium': 60, 'tutor_pro': 59}
 
 
 @app.route('/api/admin/costs')

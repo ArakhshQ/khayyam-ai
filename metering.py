@@ -25,13 +25,13 @@ VOICE_PLANS = {
     'basic': {'price': 15, 'daily': 2400, 'monthly': 21600},
     'pro': {'price': 30, 'daily': 4500, 'monthly': 45000},
     'premium': {'price': 60, 'daily': 7200, 'monthly': 72000},
-    'tutor_pro': {'price': 90, 'daily': 18000, 'monthly': 108000},
+    'tutor_pro': {'price': 59, 'daily': 18000, 'monthly': 108000},
 }
 SESSION_MAX_SECONDS = int(os.getenv('VOICE_SESSION_MAX_SECONDS', '2400'))      # one live session never runs longer than this
 # The real voice ceiling: USD of live voice, dictation and read-aloud per calendar month (UTC), measured
 # from what OpenAI reports (voice_usage). The seconds above stay as a second, stricter guard.
 # Override one plan with VOICE_USD_CAPS_JSON, e.g. {"basic": 5}.
-VOICE_USD_CAPS = {'free': 1.0, 'basic': 4.0, 'pro': 10.0, 'premium': 15.0, 'tutor_pro': 35.0}
+VOICE_USD_CAPS = {'free': 1.0, 'basic': 4.0, 'pro': 10.0, 'premium': 15.0, 'tutor_pro': 30.0}
 # Daily dollar caps (UTC day): every plan except Tutor Pro, which only has the monthly cap. None = no daily cap.
 VOICE_USD_DAILY_CAPS = {'free': .25, 'basic': .80, 'pro': 2.0, 'premium': 3.0, 'tutor_pro': None}
 
@@ -65,9 +65,9 @@ def voice_usd_cap(plan):
 # one up never stops the other. Class voice follows the Tutor plan and comes in four weekly parts (WEEKLY VOICE ALLOWANCE
 # below); chat voice follows the Chat plan and has a daily limit as well as a monthly one.
 # For the four chat plans the old single amount (VOICE_USD_CAPS) is split between the two, so the most a user can cost is
-# the same as before; Tutor Pro keeps its whole $35 for classes. Override one plan with TUTOR_VOICE_USD_CAPS_JSON,
+# the same as before; Tutor Pro ($59 since Dec 2026) keeps its whole $30 for classes ($7.50 a week). Override one plan with TUTOR_VOICE_USD_CAPS_JSON,
 # CHAT_VOICE_USD_CAPS_JSON or CHAT_VOICE_USD_DAILY_CAPS_JSON, e.g. {"pro": 5}.
-TUTOR_VOICE_USD_CAPS = {'free': .40, 'basic': 1.50, 'pro': 4.0, 'premium': 6.0, 'tutor_pro': 35.0}
+TUTOR_VOICE_USD_CAPS = {'free': .40, 'basic': 1.50, 'pro': 4.0, 'premium': 6.0, 'tutor_pro': 30.0}
 CHAT_VOICE_USD_CAPS = {'free': .60, 'basic': 2.50, 'pro': 6.0, 'premium': 9.0}
 CHAT_VOICE_USD_DAILY_CAPS = {'free': .15, 'basic': .50, 'pro': 1.20, 'premium': 1.80}
 VOICE_POOLS = ('tutor', 'chat')
