@@ -314,6 +314,8 @@ def reserve(db, uid, feature, plan, options, estimated_input, max_output=900,
     spent = sum(int(r[3] or 0) for r in rows)
     used_by = {(int(r[0]), r[1]): int(r[2] or 0) for r in rows}
     budget = budget_micro(plan, feature, owner)
+    if uid is not None:
+        budget = min(budget, text_pace_micro(budget, now))      # weekly share: by the end of week k, k quarters of the month
     for ix, choice in enumerate(options):
         if not choice.get('limit') or choice.get('reset') not in ('daily','monthly'): continue
         model=choice['model']; provider='groq' if model.startswith('openai/gpt-oss') else 'openai'
@@ -339,6 +341,35 @@ def reserve(db, uid, feature, plan, options, estimated_input, max_output=900,
                 'max_output':allocated_output,'overhead':overhead_tokens,'intent':intent}, ix
     db.session.commit()
     return None,None
+
+
+# WEEKLY TEXT ALLOWANCE (chat and written classes). The month's dollars are paced over the four weeks of the month (days 1-7, 8-14,
+# 15-21, 22-end, like the class voice): by the end of week k a user may have spent k quarters of the month. What is not used in
+# one week is still there the next week; only spending AHEAD is stopped, so a few heavy days cannot empty the whole month.
+# TEXT_WEEKLY_LIMITS=off switches this off (month cap only).
+def text_weekly_on():
+    return os.getenv('TEXT_WEEKLY_LIMITS', 'on').lower() != 'off'
+
+
+def text_pace_micro(budget, now=None):
+    if not text_weekly_on():
+        return int(budget)
+    w = voice_week_index(now or utc_now())
+    return int(budget * (w + 1) / VOICE_WEEKS)
+
+
+def text_week_status(db, uid, feature, plan, now=None):
+    """{'weekly','week','limit','used','left','pct_used','resets_at','month_left'} in micro-USD, for chat or written classes."""
+    now = now or utc_now()
+    owner = owner_key(uid)
+    budget = budget_micro(plan, feature, owner)
+    used = int(db.session.execute(text('''SELECT COALESCE(SUM(CASE WHEN status='reserved' THEN reserved_micro ELSE actual_micro END),0)
+        FROM api_usage_requests WHERE owner_key=:o AND feature=:f AND month_key=:m'''), {'o': owner, 'f': feature, 'm': now.strftime('%Y-%m')}).scalar() or 0)
+    limit = min(budget, text_pace_micro(budget, now))
+    _m, w, _a, _b, resets = voice_week_bounds(now)
+    return {'weekly': text_weekly_on(), 'week': w + 1, 'limit': limit, 'used': used, 'left': max(0, limit - used),
+            'pct_used': 100 if limit <= 0 else min(100, int(round(used * 100.0 / limit))), 'resets_at': resets,
+            'month_left': max(0, budget - used)}
 
 
 def finalize(db, reservation, input_tokens=None, output_tokens=None,
@@ -601,14 +632,14 @@ TTS_PER_MIN = .015
 # Used only when a live session ended without reporting its real token counts (tab crashed, offline):
 # USD per minute connected. A GUESS until the real numbers in the admin page say otherwise.
 # Deliberately HIGH: a session that never reports must not look cheap (about the cost of a 10-20 minute class with no cache).
-FALLBACK_USD_PER_MIN = {'gpt-realtime-2.1': .60, 'gpt-realtime-2.1-mini': .20}
+FALLBACK_USD_PER_MIN = {'gpt-realtime-2.1': .60, 'gpt-realtime-2.1-mini': .20, 'gpt-live-1.1': .12}
 # The least a live session can honestly cost, so a broken or tampering browser cannot report less. It is made of
 #  - each reply the teacher gave (a reply re-reads the whole conversation: it can never be cheaper than this), and
 #  - a small amount per connected minute (the SERVER's clock), for sessions that report nothing at all.
 # A silent, open session costs OpenAI nothing, so an idle minute is floored very low: a student who leaves a class open
 # must not lose their allowance (Nov 29: a silent 40-minute class was floored to $2.40 while it really cost $0.06).
-FLOOR_USD_PER_REPLY = {'gpt-realtime-2.1': .004, 'gpt-realtime-2.1-mini': .001}
-FLOOR_USD_PER_MIN = {'gpt-realtime-2.1': .003, 'gpt-realtime-2.1-mini': .001}
+FLOOR_USD_PER_REPLY = {'gpt-realtime-2.1': .004, 'gpt-realtime-2.1-mini': .001, 'gpt-live-1.1': .002}
+FLOOR_USD_PER_MIN = {'gpt-realtime-2.1': .003, 'gpt-realtime-2.1-mini': .001, 'gpt-live-1.1': .02}
 
 USAGE_FIELDS = ('in_text', 'in_audio', 'in_image', 'cin_text', 'cin_audio', 'cin_image', 'out_text', 'out_audio', 'responses')
 
@@ -721,10 +752,10 @@ def record_voice_usage(db, sid, uid, day, kind, model, usage=None, seconds=0, ta
 def settle_live_floor(db, sid, uid, day, model, seconds, mode=None):
     """The session is over (finished or found abandoned) after `seconds` by the server's clock: make sure what is
     recorded is at least the floor, and fill in a conservative estimate if nothing was ever reported."""
-    row = db.session.execute(text('SELECT micro, estimated, responses FROM voice_usage WHERE session_id=:s'), {'s': sid}).first()
+    row = db.session.execute(text('SELECT micro, estimated, responses, model FROM voice_usage WHERE session_id=:s'), {'s': sid}).first()
     if not row:
         return record_voice_usage(db, sid, uid, day, 'live', model, seconds=seconds, mode=mode, estimated=True)
-    floor = floor_live_micro(model, seconds, row[2] or 0)
+    floor = floor_live_micro(row[3] or model, seconds, row[2] or 0)          # the model the session really used (GPT-Live or realtime)
     if int(row[0] or 0) < floor:
         db.session.execute(text('UPDATE voice_usage SET micro=:m, seconds=CASE WHEN seconds<:s THEN :s ELSE seconds END, updated_at=:n WHERE session_id=:i'),
                            {'m': floor, 's': int(seconds), 'n': utc_now(), 'i': sid})

@@ -33,6 +33,7 @@ import personality
 import media as media_store
 import chat_tools
 import metering as metering_mod
+import class_live
 import monitor
 import dari_text
 from metering import (VOICE_PLANS, voice_usd_cap, voice_usd_daily_cap, SESSION_MAX_SECONDS, settle_live_floor, breaker_open,
@@ -1867,7 +1868,7 @@ def _live_voice_allowed():
 @app.route("/tutor")
 @app.route("/tutor/<int:class_id>")
 def tutor_page(class_id=None):
-    return render_template("tutor.html", live_voice=_live_voice_allowed())
+    return render_template("tutor.html", live_voice=_live_voice_allowed(), class_engine=class_live.engine())
 
 @app.route("/tutor/classic")
 def tutor_classic_page():
@@ -2061,6 +2062,7 @@ def _chat_prepare(allow_tools=False):
         except ValueError:
             return jsonify(error='Invalid conversation history'), 400
         conv_id      = request.form.get("conversation_id")
+        thinking     = request.form.get("thinking", "")
         image_b64    = None
         image_type   = None
 
@@ -2089,6 +2091,7 @@ def _chat_prepare(allow_tools=False):
         user_message = data.get("message", "")
         history      = data.get("history", [])
         conv_id      = data.get("conversation_id")
+        thinking     = data.get("thinking", "")
         image_b64    = None
         image_type   = None
 
@@ -2206,6 +2209,7 @@ def _chat_prepare(allow_tools=False):
     intent = khr.classify(user_message, history, has_image=bool(image_b64), has_doc=has_doc)
     if intent['level'] == 'canned' and lang not in (None, 'Dari'):
         intent['level'] = 'simple'          # no canned Dari greeting while the chat is in another language
+    intent = khr.apply_thinking(intent, thinking)       # the thinking level the user chose (normal / deep / very deep)
     canned, system_prompt, poem_ctx = None, None, None
     if intent['level'] == 'canned':
         canned = khr.canned_reply(user_message) or ''        # free: greetings never reach a paid model
@@ -2393,6 +2397,29 @@ def _chat_finish(ctx, reply, switched=False, reset_ts=None, with_sources=True, m
 
 _MSG_UNAVAILABLE = 'سرویس موقتاً در دسترس نیست. چیزی از سهمیه شما کم نشد؛ لطفاً چند لحظه بعد دوباره تلاش کنید.'
 _MSG_LIMITED = 'محدودیت استفاده تکمیل شده است. بعداً دوباره تلاش کنید.'
+_MSG_WEEK = 'سهمیهٔ گفتگوی این هفته تمام شد. از %s دوباره باز می‌شود.'
+
+
+def _limited_json(feature, reset_ts):
+    """The answer when an allowance is used up. If it is this week's share (and the month still has some), say so, with the day it opens."""
+    out = {'reply': _MSG_LIMITED, 'limited': True, 'reset_ts': reset_ts, 'switch_notice': False}
+    try:
+        if current_user.is_authenticated:
+            plan = active_chat_plan(current_user) if feature == 'chat' else metering_mod.tutor_plan(current_user)
+            wk = metering_mod.text_week_status(db, current_user.id, feature, plan)
+            if wk['weekly'] and wk['left'] <= 0 and wk['month_left'] > 0:
+                out.update(reply=_MSG_WEEK % _dari_day(wk['resets_at']), reset_ts=wk['resets_at'], week_used_up=True, week=wk)
+    except Exception:
+        db.session.rollback(); app.logger.exception('week status failed')
+    return out
+
+
+def _dari_day(ts):
+    days = ['دوشنبه', 'سه‌شنبه', 'چهارشنبه', 'پنجشنبه', 'جمعه', 'شنبه', 'یکشنبه']
+    try:
+        return days[datetime.fromtimestamp(int(ts), timezone.utc).weekday()]
+    except Exception:
+        return 'هفتهٔ بعد'
 
 
 @app.route("/api/chat", methods=["POST"])
@@ -2425,8 +2452,7 @@ def chat():
             return jsonify(error='سرویس گفتگو موقتاً در دسترس نیست. دوباره تلاش کنید.'), 503
 
     if model_used == 'limited':
-        return jsonify({'reply': reply, 'limited': True, 'reset_ts': reset_ts,
-                        'switch_notice': False}), 429
+        return jsonify(_limited_json('chat', reset_ts)), 429
     if model_used == 'error':
         return jsonify(error=reply), 503
     return jsonify(_chat_finish(ctx, reply, switched, reset_ts, model_used=model_used))
@@ -2466,8 +2492,7 @@ def chat_stream():
         app.logger.exception('Chat stream could not start')
         return jsonify(error='سرویس گفتگو موقتاً در دسترس نیست. دوباره تلاش کنید.'), 503
     if op['status'] == 'limited':
-        return jsonify({'reply': _MSG_LIMITED, 'limited': True, 'reset_ts': op.get('reset_ts'),
-                        'switch_notice': False}), 429
+        return jsonify(_limited_json('chat', op.get('reset_ts'))), 429
     if op['status'] != 'ok':
         return jsonify(error=_MSG_UNAVAILABLE), 503
 
@@ -2643,8 +2668,7 @@ def _chat_tool_stream(ctx):
         app.logger.exception('Tool chat could not start')
         return jsonify(error='سرویس گفتگو موقتاً در دسترس نیست. دوباره تلاش کنید.'), 503
     if cur['status'] == 'limited':
-        return jsonify({'reply': _MSG_LIMITED, 'limited': True, 'reset_ts': cur.get('reset_ts'),
-                        'switch_notice': False}), 429
+        return jsonify(_limited_json('chat', cur.get('reset_ts'))), 429
     if cur['status'] != 'ok':
         return jsonify(error=_MSG_UNAVAILABLE), 503
 
@@ -4086,8 +4110,22 @@ def voice_usage_report():
             return jsonify(error="Voice session not found"), 404
         st = row[1]; st = datetime.fromisoformat(st) if isinstance(st, str) else st
         elapsed = max(1, int((_voice_now() - st).total_seconds())) if st else 1      # the SERVER's clock, never the browser's
-        micro = record_voice_usage(db, sid, current_user.id, row[0], "live", receipt.get("model") or VOICE_MODEL, usage=u,
-                                   seconds=elapsed, talk_seconds=min(_int_or0(data.get("talk_seconds")), elapsed), mode=receipt.get("mode"))
+        if receipt.get("engine") == "live":
+            # GPT-Live: the voice by its own count of seconds + the brain's tokens (class_live.session_cost_micro), never below the floor
+            b = data.get("backend_usage") if isinstance(data.get("backend_usage"), dict) else {}
+            live_secs = min(_int_or0(data.get("seconds")), elapsed + 60)
+            lu = {"in_text": _int_or0(b.get("input")), "cin_text": _int_or0(b.get("cached")), "out_text": _int_or0(b.get("output")),
+                  "responses": _int_or0(b.get("responses"))}
+            lm = receipt.get("model") or class_live.live_model()
+            cost = max(class_live.session_cost_micro(live_secs, elapsed, receipt.get("brain") or class_live.brain_model(), b),
+                       metering_mod.floor_live_micro(lm, elapsed, lu["responses"]))
+            prev = db.session.execute(sql_text("SELECT micro, estimated FROM voice_usage WHERE session_id=:s"), {"s": sid}).first()
+            if prev and not prev[1]:
+                cost = max(cost, int(prev[0] or 0))          # the totals only ever grow: a later, smaller report never lowers the cost
+            micro = record_voice_usage(db, sid, current_user.id, row[0], "live", lm, usage=lu, seconds=elapsed, mode=receipt.get("mode"), micro=cost)
+        else:
+            micro = record_voice_usage(db, sid, current_user.id, row[0], "live", receipt.get("model") or VOICE_MODEL, usage=u,
+                                       seconds=elapsed, talk_seconds=min(_int_or0(data.get("talk_seconds")), elapsed), mode=receipt.get("mode"))
         out = {"ok": True, "usd": round(micro / 1e6, 4)}
         try:
             # How long can this session still run before a dollar cap (the day's or the month's) is used up?
@@ -4198,6 +4236,11 @@ def create_live_voice_session():
                else ("سهمیهٔ صدای این هفته تمام شد." + (" می‌توانید نیمی از سهمیهٔ هفتهٔ بعد را حالا استفاده کنید." if wk.get("can_borrow") else "")
                      if wk and wk.get("left_usd", 1) <= 0 else "Daily voice allowance exhausted. Try again after 00:00 UTC."))
         return jsonify(error=why, quota=quota, pool=pool, voice_used_up=True, week_used_up=bool(wk and wk.get("left_usd", 1) <= 0)), 429
+
+    if mode == "class" and data.get("engine") == "live":
+        if class_live.engine() != "live":
+            return jsonify(error="The class voice uses the realtime engine now; reload the page.", engine="realtime"), 409
+        return _class_live_session(data, context, instructions, quota, pool, api_key)
 
     import urllib.request
     import urllib.error
@@ -4319,6 +4362,64 @@ def create_live_voice_session():
     except Exception as exc:
         app.logger.exception("Realtime session creation failed")
         return jsonify(error="Voice service temporarily unavailable", detail=type(exc).__name__ + ': ' + str(exc)[:120]), 503
+
+
+def _class_live_session(data, context, instructions, quota, pool, api_key):
+    """The class voice on GPT-Live (class_live.py): the browser's WebRTC offer goes to OpenAI with our key, and the answer comes back.
+    The allowance is reserved BEFORE the session opens (GPT-Live bills from the first second); if OpenAI refuses, it is given back."""
+    import urllib.error
+    sdp = data.get("sdp")
+    if not isinstance(sdp, str) or not sdp.startswith("v=") or len(sdp) > 20000:
+        return jsonify(error="bad SDP offer"), 400
+    hook = app.config["CLASS_VOICE"]
+    tools = (hook.get("tools_fn") or (lambda: hook["tools"]))()
+    think = data.get("thinking")
+    session = class_live.session_body(class_live.VOICE_PROMPT, instructions, tools, thinking=think if think in class_live.EFFORTS else None,
+                                      personality_block=personality.prompt_block(current_user))
+    remaining = min(VOICE_PLANS[active_voice_tier(current_user)]['daily'], SESSION_MAX_SECONDS, quota['remaining_seconds'])
+    try:
+        session_id, quota = _reserve_voice_seconds(current_user.id, remaining, kind='live', pool=pool)
+    except Exception:
+        db.session.rollback(); app.logger.exception("class live: reservation failed")
+        return jsonify(error="Voice allowance temporarily unavailable"), 503
+    if not session_id:
+        return jsonify(error='Voice allowance exhausted or another session active', quota=quota, pool=pool,
+                       voice_used_up=quota.get('remaining_seconds', 0) <= 0), 429
+
+    def give_back():
+        try:
+            db.session.execute(sql_text('DELETE FROM voice_quota_sessions WHERE session_id=:sid'), {'sid': session_id})
+            db.session.commit()
+        except Exception:
+            db.session.rollback()
+    try:
+        answer, openai_id, used = class_live.open_session(sdp, session, api_key, 'khy-%s' % current_user.id, log=app.logger.warning)
+    except urllib.error.HTTPError as exc:
+        give_back()
+        detail = getattr(exc, 'detail', '') or ''
+        app.logger.error("GPT-Live class session failed: HTTP %s %s", exc.code, detail)
+        return jsonify(error="Could not start voice session", detail='openai %s: %s' % (exc.code, detail[:200])), 502
+    except Exception as exc:
+        give_back()
+        app.logger.exception("GPT-Live class session failed")
+        return jsonify(error="Voice service temporarily unavailable", detail=type(exc).__name__ + ': ' + str(exc)[:120]), 503
+    try:
+        _ensure_voice_storage()
+        db.session.execute(sql_text('INSERT INTO voice_save_sessions (session_id,user_id,mode,conversation_id) VALUES(:sid,:uid,:mode,:cid)'),
+                           {'sid': session_id, 'uid': current_user.id, 'mode': 'class', 'cid': None})
+        db.session.commit()
+    except Exception:
+        db.session.rollback(); app.logger.exception("class live: could not save the session row")
+    now = _voice_now()
+    receipt = URLSafeSerializer(app.secret_key, salt="khayyam-voice-v2").dumps(
+        {"uid": current_user.id, "mode": "class", "context": context, "sid": session_id, "issued": int(time.time()),
+         "model": class_live.live_model(), "engine": "live", "brain": class_live.brain_model()})
+    app.logger.info("GPT-Live class %s for user %s: OpenAI %s, voice %s, brain %s", session_id, current_user.id, openai_id,
+                    used['audio']['output']['voice'], class_live.brain_model())
+    return jsonify(sdp=answer, engine="live", model=class_live.live_model(), brain=class_live.brain_model(), voice=used['audio']['output']['voice'],
+                   receipt=receipt, mode="class", allowance_seconds=remaining, manual_turns=False, warning_seconds=VOICE_WARNING_SECONDS,
+                   monthly_remaining_seconds=quota.get('monthly_remaining_seconds'),
+                   allowance_deadline=int(now.replace(tzinfo=timezone.utc).timestamp()) + remaining)
 
 
 @app.route("/api/voice/save", methods=["POST"])

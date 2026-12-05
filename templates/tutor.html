@@ -11,7 +11,7 @@
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/khayyam.css?v=20261131">
   <link rel="stylesheet" href="/static/chat.css?v=20261020">
-  <link rel="stylesheet" href="/static/tutor.css?v=20261205">
+  <link rel="stylesheet" href="/static/tutor.css?v=20261206">
 </head>
 <body class="app on-light tutor-page">
 
@@ -239,9 +239,10 @@
 <script src="/static/board_model.js?v=20261205"></script>
 <script src="/static/board.js?v=20261205"></script>
 <script src="/static/board_student.js?v=20261131"></script>
-<script>window.__LIVE_VOICE = {{ "true" if live_voice else "false" }};</script>
+<script>window.__LIVE_VOICE = {{ "true" if live_voice else "false" }}; window.KHY_CLASS_ENGINE = {{ (class_engine or "realtime")|tojson }};</script>
 <script src="/static/realtime_ws.js?v=20261131"></script>
-<script src="/static/tutor_live.js?v=20261205"></script>
-<script src="/static/tutor.js?v=20261205"></script>
+<script src="/static/tutor_live.js?v=20261206"></script>
+<script src="/static/tutor_glive.js?v=20261206"></script>
+<script src="/static/tutor.js?v=20261206"></script>
 </body>
 </html>

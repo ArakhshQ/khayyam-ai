@@ -870,7 +870,11 @@
           if (spoke) {
             var pos = cueChars(r, g.when, from, k, groups.length, c.atChars);
             q.at = Math.max(Date.now(), r.begin + (Math.max(0, pos.chars - pos.lead) / CPS) * 1000); r.items.push(q);
-          } else { q.hold = true; q.at = Date.now() + KB_clamp(self.spEnd - Date.now(), 1500, HOLD_MAX) + k * 900; held++; }   // nothing said yet: wait for the words this goes with
+          } else {                                                     // nothing said yet: wait for the words this goes with
+            q.hold = true; q.when = g.when; q.k = k; held++;
+            // (GPT-Live: the brain draws BEFORE its words, which are spoken a few seconds later; tutor_glive.js releases each cue at its words)
+            q.at = Date.now() + (self.glive ? 12000 : KB_clamp(self.spEnd - Date.now(), 1500, HOLD_MAX)) + k * 900;
+          }
           self.queue.push(q); queued++;
           var p1 = null;
           try { p1 = self.o.preview ? self.o.preview(d.from, d.beat) : null; } catch (err) { p1 = null; }
@@ -904,7 +908,7 @@
       }
       if (dropped.length) out.not_drawn = dropped;
       if (errors.length) out.not_drawn = (out.not_drawn || []).concat(errors);
-      if (!spoke) out.hint = 'You drew without speaking first. Say what you are showing, in words, and give each cue a "when" with the words it goes with.';
+      if (!spoke && !self.glive) out.hint = 'You drew without speaking first. Say what you are showing, in words, and give each cue a "when" with the words it goes with.';
       return { call_id: it.call_id, output: out };
     });
   };

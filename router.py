@@ -34,6 +34,30 @@ TUTOR_ROUTING = {
     'complex':  ['full', 'mini', 'nano', 'big', 'mid', 'small', 'oss'],
 }
 
+# The thinking level the user picks in the chat: '' normal (the router decides), 'medium' deep, 'high' very deep.
+# Deeper = a stronger model and more thinking: better answers to hard questions, slower, and more of the weekly allowance.
+THINK_LEVELS = ('', 'medium', 'high')
+
+
+def apply_thinking(intent, thinking):
+    """Deep: at least the mid model (Terra) thinking at medium. Very deep: the strongest model of the plan (Sol where the plan has it,
+    else Terra) thinking hard. Greetings answered for free stay free."""
+    if thinking not in ('medium', 'high') or not isinstance(intent, dict) or intent.get('level') == 'canned':
+        return intent
+    out = dict(intent)
+    if thinking == 'medium':
+        if out.get('level') == 'simple':
+            out['level'] = 'standard'
+        out['effort'] = 'medium'
+        out['max_output'] = max(int(out.get('max_output') or 0), 2500)      # the thinking counts against the answer's token room
+    else:
+        out['level'] = 'complex'
+        out['effort'] = 'high'
+        out['max_output'] = max(int(out.get('max_output') or 0), 4000)
+    out['thinking'] = thinking
+    return out
+
+
 # Max answer tokens per intent (hard cap sent to the provider).
 LIMITS = {'simple': 450, 'standard': 900, 'complex': 1600}
 

@@ -933,7 +933,8 @@
     if (cls) cls.voiceClass = true;
     var h = liveHandlers(); h.classId = d.id; h.resumed = !!resumed; h.firstText = resumed ? '' : (d.request || ''); if (pic) h.firstPicture = pic;
     if (carry) { h.continued = true; h.carry = carry; }
-    live = new TutorLive.Session(h);
+    // the class voice: GPT-Live with a teaching brain (tutor_glive.js), or the older realtime voice (server switch CLASS_VOICE_ENGINE)
+    live = (window.KHY_CLASS_ENGINE === 'live' && TutorLive.LiveSession) ? new TutorLive.LiveSession(h) : new TutorLive.Session(h);
     setPrep(true, 'در حال اتصال به استاد…', 'اگر مرورگر اجازهٔ میکروفون را پرسید، «اجازه» را بزنید.', true);
     Stat.busy('voice', 'در حال اتصال به استاد…', 0, 60000);
     return live.start().then(function () {

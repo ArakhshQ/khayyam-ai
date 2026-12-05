@@ -11,7 +11,7 @@
   <link rel="preload" href="/static/fonts/vazirmatn-var.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/khayyam.css?v=20261131">
-  <link rel="stylesheet" href="/static/chat.css?v=20261022">
+  <link rel="stylesheet" href="/static/chat.css?v=20261206">
   <script src="/static/vendor/marked.min.js"></script>
   <script src="/static/vendor/purify.min.js"></script>
 </head>
@@ -80,6 +80,9 @@
       <button class="icon-btn" type="button" onclick="toggleSidebar()" aria-label="تاریخچه گفتگوها"><svg><use href="#i-menu"/></svg></button>
       <span class="chat-title">گفتگو</span>
       <span class="spacer"></span>
+      <select class="think-pick" id="think-level" aria-label="عمق فکر خیام" title="هرچه عمیق‌تر، جواب بهتر برای پرسش‌های سخت، اما دیرتر و با مصرف بیشتر سهمیه">
+        <option value="">فکر: عادی</option><option value="medium">فکر: عمیق</option><option value="high">فکر: خیلی عمیق</option>
+      </select>
     </div>
 
     <div class="chat-wrapper" id="chat-wrapper">
@@ -655,6 +658,19 @@
     scrollToBottom();
   }
 
+  // How deeply Khayyam thinks (normal / deep / very deep): deeper answers hard questions better, but slower and with more of the week's allowance.
+  function chatThink() { var e = document.getElementById('think-level'); return e ? e.value : ''; }
+  (function () {
+    var sel = document.getElementById('think-level'); if (!sel) return;
+    var saved = ''; try { saved = localStorage.getItem('khy_chat_think') || ''; } catch (e) {}
+    if (['', 'medium', 'high'].indexOf(saved) >= 0) sel.value = saved;
+    sel.addEventListener('change', function () {
+      try { localStorage.setItem('khy_chat_think', sel.value); } catch (e) {}
+      if (typeof toast === 'function') toast(sel.value === 'high' ? 'خیام خیلی عمیق فکر می‌کند: بهتر برای پرسش‌های سخت، اما دیرتر و با مصرف بیشتر سهمیهٔ هفته.'
+        : sel.value === 'medium' ? 'خیام عمیق‌تر فکر می‌کند: جواب‌ها کمی دیرتر می‌آیند.' : 'خیام به اندازهٔ عادی فکر می‌کند.');
+    });
+  })();
+
   // Answers that are not a live stream (greeting, limit reached, errors): plain JSON.
   async function showJsonReply(res) {
     const data = await res.json();
@@ -795,6 +811,7 @@
         const formData = new FormData();
         formData.append('message', text);
         formData.append('history', JSON.stringify(priorHistory));
+        formData.append('thinking', chatThink());
         if (currentConvId) formData.append('conversation_id', currentConvId);
         if (selectedFileType === 'image') {
           formData.append('image', selectedFile);
@@ -810,7 +827,8 @@
           body: JSON.stringify({
             message:         text,
             history:         priorHistory,
-            conversation_id: currentConvId
+            conversation_id: currentConvId,
+            thinking:        chatThink()
           })
         });
       }

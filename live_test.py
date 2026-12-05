@@ -25,7 +25,7 @@ import personality
 
 LIVE_MODEL = os.getenv('LIVE_TEST_MODEL', 'gpt-live-1.1')
 LIVE_URL = os.getenv('LIVE_TEST_URL', 'https://api.openai.com/v1/live/sessions')
-BACKENDS = ('gpt-6.1-terra', 'gpt-6.1-sol', 'gpt-6-luna', 'gpt-6.2-sol', 'gpt-6.2-astra')
+BACKENDS = ('gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6.1-sol', 'gpt-6-luna', 'gpt-6.2-astra')
 EFFORTS = ('low', 'medium', 'high')
 VOICES = ('marin', 'cedar', 'alloy', 'ash', 'ballad', 'coral', 'sage', 'verse')
 MAX_MIN = int(os.getenv('LIVE_TEST_MAX_MIN', '15'))
@@ -61,6 +61,9 @@ EACH TIME YOU ARE CALLED:
    - A new step or a new topic starts on a clean board: "clear": true removes everything, pictures and drawings included.
    - The pointer ("point") disappears by itself after a few seconds; you never need to remove it.
    - Use the ids you gave (e.g. "pic", "cell") to point at, label or erase things later.
+   - When the student asks to SEE something (a picture, a photo, «عکس», «تصویر»): use a library drawing if there is one, otherwise call
+     make_picture (it first looks in our saved pictures and makes a new one only if none fits). Never say you cannot show pictures or have no
+     access to photos; for a "real photo", show the picture and say in a few words that it was made for the class.
 3. Then reply with ONLY the words the voice should say now: 1-4 short sentences of natural Kabuli Dari (about 15-60 words),
    matching what you just drew, usually ending with ONE short question for the student. No markdown, no lists, no symbols, no English.
 
