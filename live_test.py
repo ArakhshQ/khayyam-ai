@@ -106,6 +106,11 @@ def session_body(user, backend, effort, voice):
     }
 
 
+def new_sid():
+    """'live_' + 31 hex characters: exactly fits voice_usage.session_id (VARCHAR 36)."""
+    return 'live_' + uuid.uuid4().hex[:31]
+
+
 def backend_cost_micro(model, tin, tcached, tout):
     r = BACKEND_RATES.get(model) or BACKEND_RATES['gpt-6.2-astra']            # unknown: the dearest, never too low
     tin, tcached, tout = max(0, int(tin)), max(0, int(tcached)), max(0, int(tout))
@@ -145,6 +150,24 @@ def register(app, db, limiter, login_required, admin_required, current_user, ren
         effort = data.get('effort') if data.get('effort') in EFFORTS else 'low'
         voice = data.get('voice') if data.get('voice') in VOICES else 'marin'
         body = {'session': session_body(current_user, backend, effort, voice), 'transport': {'type': 'webrtc', 'sdp': sdp}}
+        # Our own id (voice_usage.session_id holds 36 characters), and the cost estimate is written BEFORE OpenAI is asked:
+        # if it cannot be written, no session is opened (fail closed). Until the page reports, the whole allowed time counts as spent.
+        sid = new_sid()
+        try:
+            M.record_voice_usage(db, sid, current_user.id, M.utc_now().date().isoformat(), 'live', LIVE_MODEL, seconds=MAX_MIN * 60,
+                                 mode='livetest', estimated=True, micro=live_cost_micro(MAX_MIN * 60) + 300000)
+        except Exception:
+            db.session.rollback()
+            app.logger.exception('Could not record the GPT-Live estimate')
+            return jsonify(error='cost counter unavailable'), 503
+
+        def forget():                      # OpenAI said no: nothing was opened, so nothing is owed
+            try:
+                db.session.execute(M.text('DELETE FROM voice_usage WHERE session_id=:s AND estimated=1'), {'s': sid})
+                db.session.commit()
+            except Exception:
+                db.session.rollback()
+
         req = urllib.request.Request(LIVE_URL, data=json.dumps(body).encode('utf-8'), method='POST', headers={
             'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json',
             'OpenAI-Safety-Identifier': 'khy-%s' % current_user.id})
@@ -152,6 +175,7 @@ def register(app, db, limiter, login_required, admin_required, current_user, ren
             with urllib.request.urlopen(req, timeout=30) as r:
                 out = json.loads(r.read().decode('utf-8') or '{}')
         except urllib.error.HTTPError as e:
+            forget()
             try:
                 detail = json.loads(e.read().decode('utf-8') or '{}')
             except Exception:
@@ -160,22 +184,16 @@ def register(app, db, limiter, login_required, admin_required, current_user, ren
             msg = ((detail.get('error') or {}).get('message') if isinstance(detail.get('error'), dict) else None) or ('HTTP %s' % e.code)
             return jsonify(error='OpenAI refused the GPT-Live session: ' + str(msg)[:300], status=e.code), 502
         except Exception as e:
+            forget()
             app.logger.exception('GPT-Live session failed')
             return jsonify(error='Could not reach OpenAI: ' + str(e)[:200]), 502
         sess = out.get('session') or {}
         answer = (out.get('transport') or {}).get('sdp')
         if not answer:
+            forget()
             return jsonify(error='OpenAI answered without an SDP answer', raw=str(out)[:300]), 502
-        sid = 'live_' + re.sub(r'[^A-Za-z0-9_]', '', str(sess.get('id') or uuid.uuid4().hex))[:60]
-        # until the page reports, count the whole allowed time as spent (the breaker sees it at once)
-        try:
-            M.record_voice_usage(db, sid, current_user.id, M.utc_now().date().isoformat(), 'live', LIVE_MODEL, seconds=MAX_MIN * 60,
-                                 mode='livetest', estimated=True, micro=live_cost_micro(MAX_MIN * 60) + 300000)
-        except Exception:
-            db.session.rollback()
-            app.logger.exception('Could not record the GPT-Live estimate')
-            return jsonify(error='cost counter unavailable'), 503
-        return jsonify(ok=True, sdp=answer, id=sid, backend=backend, effort=effort, voice=voice, max_min=MAX_MIN,
+        app.logger.info('GPT-Live session %s for user %s (%s): OpenAI id %s', sid, current_user.id, backend, sess.get('id'))
+        return jsonify(ok=True, sdp=answer, id=sid, openai_id=str(sess.get('id') or '')[:80], backend=backend, effort=effort, voice=voice, max_min=MAX_MIN,
                        rates={'live_per_min': LIVE_USD_PER_MIN, 'backend': BACKEND_RATES.get(backend)})
 
     @app.route('/api/live-test/usage', methods=['POST'])
@@ -185,7 +203,7 @@ def register(app, db, limiter, login_required, admin_required, current_user, ren
     def live_test_usage():
         data = request.get_json(silent=True) or {}
         sid = str(data.get('id') or '')
-        if not sid.startswith('live_') or len(sid) > 70:
+        if not re.fullmatch(r'live_[0-9a-f]{31}', sid):
             return jsonify(error='bad id'), 400
         row = db.session.execute(M.text('SELECT user_id FROM voice_usage WHERE session_id=:s'), {'s': sid}).first()
         if not row or int(row[0]) != int(current_user.id):

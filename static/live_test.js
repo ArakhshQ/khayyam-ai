@@ -184,7 +184,7 @@
     }).then(function (r) {
       if (!r || !r.ok) throw new Error((r && r.error) || 'session refused');
       S.sid = r.id; S.rates = r.rates && r.rates.backend; S.t0 = Date.now(); S.lastAct = Date.now();
-      log('·', 'session ' + r.id + ' backend=' + r.backend + ' effort=' + r.effort + ' voice=' + r.voice);
+      log('·', 'session ' + r.id + (r.openai_id ? ' (OpenAI ' + r.openai_id + ')' : '') + ' backend=' + r.backend + ' effort=' + r.effort + ' voice=' + r.voice);
       S.timer = setInterval(tick, 1000);
       setTimeout(function () { if (S && !S.started && S.pc) { log('!', 'no session.started after 20 s'); status('GPT-Live جواب نداد', 'err'); } }, 20000);
       return S.pc.setRemoteDescription({ type: 'answer', sdp: r.sdp });
