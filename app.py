@@ -573,6 +573,16 @@ def _attempt(grant, system_prompt, messages, temperature, image_b64, image_type,
     return reply
 
 
+def _mark_light(grant):
+    """This week's chat allowance is used up and the answer comes from the light model: remember it for the reply (a notice)."""
+    try:
+        from flask import g, has_request_context
+        if grant and grant.get('light') and has_request_context():
+            g.light_until = grant.get('week_end')
+    except Exception:
+        pass
+
+
 def _metered_completion(feature, system_prompt, messages, user_id, plan,
                         temperature=.7, image_b64=None, image_type=None,
                         max_output=1000, level='standard', effort=None,
@@ -616,6 +626,7 @@ def _metered_completion(feature, system_prompt, messages, user_id, plan,
             break
         if first_choice is None:
             first_choice = options[0]['model']
+        _mark_light(grant)
         grant['sys_share'] = len(system_prompt) / max(1, total_chars)
         try:
             reply = _attempt(grant, system_prompt, _lang(messages, feature), temperature, image_b64, image_type,
@@ -993,6 +1004,7 @@ def _open_metered_stream(feature, system_prompt, messages, user_id, plan, temper
             break
         if first_choice is None:
             first_choice = options[0]['model']
+        _mark_light(grant)
         grant['sys_share'] = len(system_prompt) / max(1, total_chars)
         grant['estimated'] = estimated
         model = grant['model']
@@ -1826,6 +1838,16 @@ def api_personality():
     db.session.commit()
     return jsonify(ok=True, **personality.state(current_user))
 
+def _chat_usage_summary(plan):
+    """The chat allowance as the pages show it: this week's tokens (and the month's)."""
+    from metering import tier_summary
+    if not metering_mod.chat_tokens_on():
+        return tier_summary(db, current_user.id, 'chat', PLAN_CONFIG[plan])
+    wk = metering_mod.chat_week_status(db, current_user.id, plan)
+    return [{'model': 'tokens', 'used': wk['used'], 'limit': wk['limit'], 'period': 'weekly', 'remaining': wk['left'],
+             'reset_ts': wk['resets_at'], 'month_limit': wk['month_limit'], 'month_left': wk['month_left'], 'light': wk['light']}]
+
+
 @app.route("/api/usage")
 @login_required
 def api_usage():
@@ -1833,7 +1855,7 @@ def api_usage():
     plan = active_chat_plan(current_user)
     tutor_tier_name = active_tutor_tier(current_user)
     return jsonify({'plan':plan,'tutor_plan':active_tutor_plan(current_user),
-      'summary':tier_summary(db,current_user.id,'chat',PLAN_CONFIG[plan]),
+      'summary':_chat_usage_summary(plan),
       'tutor_summary':tier_summary(db,current_user.id,'tutor',TUTOR_PLAN_CONFIG[tutor_tier_name]),
       'actual_api_usage':api_meter_summary(db,current_user.id),
       'voice_plan':active_voice_tier(current_user),
@@ -1846,7 +1868,7 @@ def home():
 
 @app.route("/chat")
 def chat_page():
-    return render_template("chat.html")
+    return render_template("chat.html", chat_voice_engine=class_live.chat_engine())
 
 @app.route("/figures")
 def figures_page():
@@ -2360,6 +2382,12 @@ def _chat_finish(ctx, reply, switched=False, reset_ts=None, with_sources=True, m
 
     if switched:
         response_data["switch_notice"] = True
+    try:
+        from flask import g
+        if g.get('light_until'):          # this week's allowance is used up: answered by the light model until the week ends
+            response_data.update(switch_notice=True, light=True, light_until=g.light_until, reset_ts=g.light_until)
+    except Exception:
+        pass
         if reset_ts:
             response_data["reset_ts"] = reset_ts
 
@@ -2404,7 +2432,14 @@ def _limited_json(feature, reset_ts):
     """The answer when an allowance is used up. If it is this week's share (and the month still has some), say so, with the day it opens."""
     out = {'reply': _MSG_LIMITED, 'limited': True, 'reset_ts': reset_ts, 'switch_notice': False}
     try:
-        if current_user.is_authenticated:
+        if current_user.is_authenticated and feature == 'chat' and metering_mod.chat_tokens_on():
+            wk = metering_mod.chat_week_status(db, current_user.id, active_chat_plan(current_user))
+            if wk['light']:              # this week's part AND the light model's small amount are used up
+                day = _dari_day(wk['resets_at'])
+                last = wk['week'] >= 4
+                out.update(reply=('سهمیهٔ گفتگوی این ماه تمام شد. ' if last else 'سهمیهٔ گفتگوی این هفته تمام شد. ') + 'از %s دوباره باز می‌شود.' % (
+                           'اول ماه بعد' if last else day), reset_ts=wk['resets_at'], week_used_up=True, week=wk)
+        elif current_user.is_authenticated:
             plan = active_chat_plan(current_user) if feature == 'chat' else metering_mod.tutor_plan(current_user)
             wk = metering_mod.text_week_status(db, current_user.id, feature, plan)
             if wk['weekly'] and wk['left'] <= 0 and wk['month_left'] > 0:
@@ -2589,6 +2624,7 @@ def _tool_round(ctx, messages, tools, max_output=1500):
                 return {'status': 'limited', 'reset_ts': _next_reset_ts(options)}
             break
         first_choice = first_choice or options[0]['model']
+        _mark_light(grant)
         grant['sys_share'] = (len(system_prompt) + len(tools_json)) / max(1, total_chars)
         model, t0 = grant['model'], time.monotonic()
         ms = lambda: int((time.monotonic() - t0) * 1000)
@@ -4241,6 +4277,10 @@ def create_live_voice_session():
         if class_live.engine() != "live":
             return jsonify(error="The class voice uses the realtime engine now; reload the page.", engine="realtime"), 409
         return _class_live_session(data, context, instructions, quota, pool, api_key)
+    if mode == "chat" and data.get("engine") == "live":
+        if class_live.chat_engine() != "live":
+            return jsonify(error="The chat voice uses the realtime engine now; reload the page.", engine="realtime"), 409
+        return _class_live_session(data, context, instructions, quota, pool, api_key, mode="chat")
 
     import urllib.request
     import urllib.error
@@ -4364,18 +4404,23 @@ def create_live_voice_session():
         return jsonify(error="Voice service temporarily unavailable", detail=type(exc).__name__ + ': ' + str(exc)[:120]), 503
 
 
-def _class_live_session(data, context, instructions, quota, pool, api_key):
+def _class_live_session(data, context, instructions, quota, pool, api_key, mode="class"):
     """The class voice on GPT-Live (class_live.py): the browser's WebRTC offer goes to OpenAI with our key, and the answer comes back.
     The allowance is reserved BEFORE the session opens (GPT-Live bills from the first second); if OpenAI refuses, it is given back."""
     import urllib.error
     sdp = data.get("sdp")
     if not isinstance(sdp, str) or not sdp.startswith("v=") or len(sdp) > 20000:
         return jsonify(error="bad SDP offer"), 400
-    hook = app.config["CLASS_VOICE"]
-    tools = (hook.get("tools_fn") or (lambda: hook["tools"]))()
     think = data.get("thinking")
-    session = class_live.session_body(class_live.VOICE_PROMPT, instructions, tools, thinking=think if think in class_live.EFFORTS else None,
-                                      personality_block=personality.prompt_block(current_user))
+    if mode == "chat":                      # talking with Khayyam in the chat: no board, the voice answers most things itself
+        session = class_live.chat_session_body(instructions, thinking=think if think in class_live.EFFORTS else None)
+        brain = class_live.chat_brain_model()
+    else:
+        hook = app.config["CLASS_VOICE"]
+        tools = (hook.get("tools_fn") or (lambda: hook["tools"]))()
+        session = class_live.session_body(class_live.VOICE_PROMPT, instructions, tools, thinking=think if think in class_live.EFFORTS else None,
+                                          personality_block=personality.prompt_block(current_user))
+        brain = class_live.brain_model()
     remaining = min(VOICE_PLANS[active_voice_tier(current_user)]['daily'], SESSION_MAX_SECONDS, quota['remaining_seconds'])
     try:
         session_id, quota = _reserve_voice_seconds(current_user.id, remaining, kind='live', pool=pool)
@@ -4406,18 +4451,18 @@ def _class_live_session(data, context, instructions, quota, pool, api_key):
     try:
         _ensure_voice_storage()
         db.session.execute(sql_text('INSERT INTO voice_save_sessions (session_id,user_id,mode,conversation_id) VALUES(:sid,:uid,:mode,:cid)'),
-                           {'sid': session_id, 'uid': current_user.id, 'mode': 'class', 'cid': None})
+                           {'sid': session_id, 'uid': current_user.id, 'mode': mode, 'cid': context.get('conversation_id') if mode == 'chat' else None})
         db.session.commit()
     except Exception:
         db.session.rollback(); app.logger.exception("class live: could not save the session row")
     now = _voice_now()
     receipt = URLSafeSerializer(app.secret_key, salt="khayyam-voice-v2").dumps(
-        {"uid": current_user.id, "mode": "class", "context": context, "sid": session_id, "issued": int(time.time()),
-         "model": class_live.live_model(), "engine": "live", "brain": class_live.brain_model()})
-    app.logger.info("GPT-Live class %s for user %s: OpenAI %s, voice %s, brain %s", session_id, current_user.id, openai_id,
-                    used['audio']['output']['voice'], class_live.brain_model())
-    return jsonify(sdp=answer, engine="live", model=class_live.live_model(), brain=class_live.brain_model(), voice=used['audio']['output']['voice'],
-                   receipt=receipt, mode="class", allowance_seconds=remaining, manual_turns=False, warning_seconds=VOICE_WARNING_SECONDS,
+        {"uid": current_user.id, "mode": mode, "context": context, "sid": session_id, "issued": int(time.time()),
+         "model": class_live.live_model(), "engine": "live", "brain": brain})
+    app.logger.info("GPT-Live %s %s for user %s: OpenAI %s, voice %s, brain %s", mode, session_id, current_user.id, openai_id,
+                    used['audio']['output']['voice'], brain)
+    return jsonify(sdp=answer, engine="live", model=class_live.live_model(), brain=brain, voice=used['audio']['output']['voice'],
+                   receipt=receipt, mode=mode, allowance_seconds=remaining, manual_turns=False, warning_seconds=VOICE_WARNING_SECONDS,
                    monthly_remaining_seconds=quota.get('monthly_remaining_seconds'),
                    allowance_deadline=int(now.replace(tzinfo=timezone.utc).timestamp()) + remaining)
 

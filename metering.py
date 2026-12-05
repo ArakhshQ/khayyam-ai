@@ -106,11 +106,44 @@ _POOL_SQL = {'tutor': " AND mode='class'", 'chat': " AND (mode IS NULL OR mode<>
 
 
 # Separate monthly API cost ceilings in USD, NOT token counts; adjust only with evidence.
-USD_CAPS = {'free': {'chat': 1.50, 'tutor': .70},
-            'basic': {'chat': 3.0, 'tutor': 1.50},
-            'pro': {'chat': 5.0, 'tutor': 2.0},
-            'premium': {'chat': 10.0, 'tutor': 5.0},
-            'tutor_pro': {'chat': 1.50, 'tutor': 13.0}}
+# For the chat these are only the last safety net behind the token allowance (CHAT_TOKENS): about the allowance's price plus
+# our own fixed prompt on every message.
+# (allowance at $2.50 per 1M + our prompt on each message + the light model's amount)
+USD_CAPS = {'free': {'chat': .65, 'tutor': .70},
+            'basic': {'chat': 5.3, 'tutor': 1.50},
+            'pro': {'chat': 8.5, 'tutor': 2.0},
+            'premium': {'chat': 16.5, 'tutor': 5.0},
+            'tutor_pro': {'chat': .65, 'tutor': 13.0}}
+
+# =============================================================================================
+# CHAT TOKEN ALLOWANCE (Dec 2026): one allowance per plan, whatever model answers.
+# A "token" is priced at a fixed rate (TOKEN_MICRO micro-USD = $2.50 per 1M, about Terra's mix of reading and writing), so a
+# short Luna answer uses few of them and a long Sol answer many: 1M tokens always cost us about $2.50, whatever the mix.
+# Our own fixed prompt is never counted. The month's allowance comes in weekly parts (k quarters by the end of week k;
+# unused parts carry over). When this week's part is used up, the chat goes on with a LIGHT model (Luna, then the cheapest
+# ones) until the next week, within a small monthly safety amount (LIGHT_USD). CHAT_TOKENS_JSON / LIGHT_USD_JSON override.
+# =============================================================================================
+CHAT_TOKENS = {'free': 100_000, 'basic': 1_500_000, 'pro': 2_500_000, 'premium': 5_000_000}
+LIGHT_USD = {'free': .30, 'basic': .75, 'pro': 1.0, 'premium': 1.5}
+LIGHT_MODELS = ('gpt-6-luna', 'gpt-5.4-nano', 'openai/gpt-oss-20b')
+TOKEN_MICRO = float(os.getenv('CHAT_TOKEN_MICRO', '2.5'))
+
+
+def chat_tokens_on():
+    return os.getenv('CHAT_TOKEN_ALLOWANCE', 'on').lower() != 'off'
+
+
+def chat_tokens(plan):
+    return int(_cap_override('CHAT_TOKENS_JSON', plan, CHAT_TOKENS.get(plan, CHAT_TOKENS['free'])) or 0)
+
+
+def light_usd(plan):
+    return float(_cap_override('LIGHT_USD_JSON', plan, LIGHT_USD.get(plan, LIGHT_USD['free'])) or 0)
+
+
+def tokens_of(model, charged_input, output):
+    """Allowance tokens one answer uses: its price (without our fixed prompt) at TOKEN_MICRO per token."""
+    return int(round(usd_micro(model, charged_input, output) / TOKEN_MICRO))
 # USD per million billed tokens. Override by env on price changes.
 TOKEN_RATES = {
     'gpt-5.4-mini': (.75, 4.50), 'gpt-5.4-nano': (.20, 1.25),
@@ -235,7 +268,8 @@ def ensure_storage(db):
     # Diagnostic columns (added once; harmless if they already exist).
     cols = {c['name'] for c in inspect(db.engine).get_columns('api_usage_requests')}
     extra = {'intent': 'VARCHAR(24)', 'latency_ms': 'INTEGER', 'overhead_tokens': 'INTEGER',
-             'total_ms': 'INTEGER', 'db_ms': 'INTEGER', 'db_queries': 'INTEGER'}
+             'total_ms': 'INTEGER', 'db_ms': 'INTEGER', 'db_queries': 'INTEGER',
+             'atok': 'INTEGER', 'light': 'INTEGER'}           # allowance tokens of a chat answer; 1 = answered in light mode
     with db.engine.begin() as conn:
         for name, typ in extra.items():
             if name not in cols:
@@ -303,6 +337,8 @@ def reserve(db, uid, feature, plan, options, estimated_input, max_output=900,
     charged_input = estimated_input - overhead_tokens
     max_output = max(1, min(int(max_output), 4000))
     lock_owner(db, owner)
+    if feature == 'chat' and uid is not None and chat_tokens_on():
+        return _reserve_chat(db, uid, plan, options, estimated_input, charged_input, max_output, overhead_tokens, intent, owner, now, month)
     rows = db.session.execute(text('''SELECT tier, window_key,
           COALESCE(SUM(CASE WHEN status='reserved' THEN reserved_tokens
                        ELSE input_tokens+output_tokens END),0) AS toks,
@@ -372,6 +408,75 @@ def text_week_status(db, uid, feature, plan, now=None):
             'month_left': max(0, budget - used)}
 
 
+def chat_month_use(db, owner, month):
+    """-> (allowance tokens used, USD micro spent on the chat, USD micro spent in light mode) this month."""
+    r = db.session.execute(text('''SELECT
+        COALESCE(SUM(CASE WHEN COALESCE(light,0)=0 THEN COALESCE(atok,0) ELSE 0 END),0),
+        COALESCE(SUM(CASE WHEN status='reserved' THEN reserved_micro ELSE actual_micro END),0),
+        COALESCE(SUM(CASE WHEN COALESCE(light,0)=1 THEN (CASE WHEN status='reserved' THEN reserved_micro ELSE actual_micro END) ELSE 0 END),0)
+        FROM api_usage_requests WHERE owner_key=:o AND feature='chat' AND month_key=:m AND status<>'failed' '''), {'o': owner, 'm': month}).first()
+    return int(r[0] or 0), int(r[1] or 0), int(r[2] or 0)
+
+
+def chat_week_status(db, uid, plan, now=None):
+    """This week's chat allowance in tokens: {'week','limit','used','left','pct_used','resets_at','month_limit','month_left','light'}.
+    light: True once this week's part is used up (answers come from the light model until resets_at)."""
+    now = now or utc_now()
+    allowance = chat_tokens(plan)
+    used, _usd, light_spent = chat_month_use(db, owner_key(uid), now.strftime('%Y-%m'))
+    limit = min(allowance, text_pace_micro(allowance, now))
+    _m, w, _a, _b, resets = voice_week_bounds(now)
+    return {'week': w + 1, 'limit': limit, 'used': used, 'left': max(0, limit - used),
+            'pct_used': 100 if limit <= 0 else min(100, int(round(used * 100.0 / limit))), 'resets_at': resets,
+            'month_limit': allowance, 'month_left': max(0, allowance - used), 'light': used >= limit,
+            'light_left_usd': round(max(0, light_usd(plan) * 1e6 - light_spent) / 1e6, 4)}
+
+
+def _reserve_chat(db, uid, plan, options, estimated_input, charged_input, max_output, overhead_tokens, intent, owner, now, month):
+    """The chat for a signed-in user: the plan's token allowance (paced by week), any of the plan's models; then light mode."""
+    used, spent, light_spent = chat_month_use(db, owner, month)
+    allowance = chat_tokens(plan)
+    pace = min(allowance, text_pace_micro(allowance, now))
+    usd_cap = budget_micro(plan, 'chat', owner)
+    _m, _w, _a, _b, week_end = voice_week_bounds(now)
+
+    def take(model, tier, out, cost, atok, light):
+        rid = str(uuid.uuid4()); provider = 'groq' if model.startswith('openai/gpt-oss') else 'openai'
+        db.session.execute(text('''INSERT INTO api_usage_requests
+          (request_id,owner_key,feature,tier,model,provider,window_key,month_key,reserved_tokens,reserved_micro,intent,overhead_tokens,atok,light)
+          VALUES (:id,:o,'chat',:t,:model,:provider,:w,:m,:rt,:rc,:intent,:oh,:atok,:light)'''),
+          {'id': rid, 'o': owner, 't': tier, 'model': model, 'provider': provider, 'w': 'light' if light else 'week', 'm': month,
+           'rt': charged_input + out, 'rc': cost, 'intent': (('light:' if light else '') + (intent or ''))[:24] or None,
+           'oh': overhead_tokens, 'atok': atok, 'light': 1 if light else 0})
+        db.session.commit()
+        return {'id': rid, 'model': model, 'tier': tier, 'feature': 'chat', 'owner': owner, 'max_output': out,
+                'overhead': overhead_tokens, 'intent': intent, 'light': light, 'week_end': week_end}, None
+
+    for ix, choice in enumerate(options):
+        model = choice.get('model')
+        if model not in TOKEN_RATES:
+            continue
+        out = max(120, max_output)
+        cost = usd_micro(model, estimated_input, out)
+        atok = tokens_of(model, charged_input, out)
+        if used + atok <= pace and spent + cost <= usd_cap:
+            g, _ = take(model, int(choice.get('tier') or 0), out, cost, atok, False)
+            return g, ix
+    # this week's part is used up: the light model, within the month's small light amount
+    oss_ok = any(str(o.get('model', '')).startswith('openai/gpt-oss') for o in options)
+    for model in LIGHT_MODELS:
+        if model.startswith('openai/gpt-oss') and not oss_ok:
+            continue
+        out = max(120, min(max_output, 1500))
+        cost = usd_micro(model, estimated_input, out)
+        if light_spent + cost <= light_usd(plan) * 1e6:
+            g, _ = take(model, 0, out, cost, 0, True)
+            ix = next((i for i, o in enumerate(options) if o.get('model') == model), len(options))
+            return g, ix
+    db.session.commit()
+    return None, None
+
+
 def finalize(db, reservation, input_tokens=None, output_tokens=None,
              uncertain=False, failed=False, latency_ms=None):
     """Settle a reservation. One UPDATE; guarded so it can only settle a 'reserved' row.
@@ -384,7 +489,7 @@ def finalize(db, reservation, input_tokens=None, output_tokens=None,
     rid = reservation['id']
     if failed:
         db.session.execute(text('''UPDATE api_usage_requests SET status='failed',
-            actual_micro=0,input_tokens=0,output_tokens=0,latency_ms=:ms
+            actual_micro=0,input_tokens=0,output_tokens=0,latency_ms=:ms,atok=CASE WHEN atok IS NULL THEN NULL ELSE 0 END
             WHERE request_id=:id AND status='reserved' '''),{'id':rid,'ms':latency_ms})
     elif uncertain:
         db.session.execute(text('''UPDATE api_usage_requests SET status='uncertain',
@@ -399,11 +504,12 @@ def finalize(db, reservation, input_tokens=None, output_tokens=None,
         overhead=int(round(i*share)) if share is not None else int(reservation.get('overhead') or 0)
         overhead=max(0,min(overhead,i))
         charged_in=i-overhead
+        atok=0 if reservation.get('light') else tokens_of(reservation['model'],charged_in,o)
         db.session.execute(text('''UPDATE api_usage_requests SET status='done',
             actual_micro=:cost,input_tokens=:input,output_tokens=:output,latency_ms=:ms,
-            overhead_tokens=:oh
+            overhead_tokens=:oh,atok=CASE WHEN atok IS NULL THEN NULL ELSE :atok END
             WHERE request_id=:id AND status='reserved' '''),
-            {'cost':actual,'input':charged_in,'output':o,'ms':latency_ms,'oh':overhead,'id':rid})
+            {'cost':actual,'input':charged_in,'output':o,'ms':latency_ms,'oh':overhead,'id':rid,'atok':atok})
     db.session.commit()
 
 

@@ -146,6 +146,78 @@
       note('خطای صوتی رخ داد. اتصال را بررسی کنید.');
     }
   }
+  /* ───────── GPT-Live (chat voice; server switch CHAT_VOICE_ENGINE) ─────────
+     One live voice that answers most things itself at once and asks a fast backend for facts and maths. Our server opens the session
+     (the WebRTC offer goes through it, the key stays there). The words come as fragments, grouped here into turns and saved as before. */
+  const liveWanted = context => context && context.mode === 'chat' && window.KHY_CHAT_VOICE_ENGINE === 'live';
+  function liveSend(s, m) { if (s.dc && s.dc.readyState === 'open') { m.event_id = 'kv_' + (++s.seq); s.dc.send(JSON.stringify(m)); } }
+  function liveTurn(s, role) {
+    const k = role === 'user' ? 'ub' : 'ab', t = s[k]; s[k] = '';
+    clearTimeout(s[k + 'T']);
+    if (t && t.trim()) complete(s, role, role[0] + (++s.seq), t);
+  }
+  function liveUsage(s, final) {
+    if (!s.receipt) return;
+    try {
+      fetch('/api/voice/usage', { method: 'POST', headers: {'Content-Type': 'application/json'}, keepalive: !!final,
+        body: JSON.stringify({ receipt: s.receipt, seconds: Math.round(s.liveSecs || (Date.now() - (s.t0 || Date.now())) / 1000), backend_usage: s.bu }) })
+        .then(r => r.ok ? r.json() : null).then(d => {
+          if (!d || final || s.closed || typeof d.cap_seconds !== 'number') return;
+          const at = Date.now() + d.cap_seconds * 1000; if (!s.deadline || at < s.deadline) s.deadline = at;
+        }).catch(() => {});
+    } catch (_) {}
+  }
+  function liveUsageSoon(s) { if (!s.usageT) s.usageT = setTimeout(() => { s.usageT = 0; liveUsage(s, false); }, 20000); }
+  function onLiveEvent(s, d) {
+    const t = d.type;
+    if (t === 'session.input_transcript.delta' && d.delta) {
+      s.lastAct = Date.now(); note('در حال شنیدن...');
+      if (s.ab) liveTurn(s, 'assistant');                   // the user talks over Khayyam: what was said so far is one turn
+      s.ub = (s.ub || '') + d.delta; clearTimeout(s.ubT); s.ubT = setTimeout(() => liveTurn(s, 'user'), 1100);
+    } else if (t === 'session.output_transcript.delta' && d.delta) {
+      s.lastAct = Date.now(); note('خیام صحبت می‌کند...');
+      if (s.ub) liveTurn(s, 'user');
+      s.ab = (s.ab || '') + d.delta; clearTimeout(s.abT); s.abT = setTimeout(() => { liveTurn(s, 'assistant'); note('متصل است — صحبت کنید.'); }, 1300);
+    } else if (t === 'session.delegation.created') {
+      s.lastAct = Date.now(); note('خیام فکر می‌کند...');
+    } else if (t === 'response.event' && d.event && d.event.type === 'response.completed') {
+      const u = (d.event.response || {}).usage;
+      if (u) { s.bu.input += u.input_tokens || 0; s.bu.cached += (u.input_tokens_details || {}).cached_tokens || 0; s.bu.output += u.output_tokens || 0; s.bu.responses += 1; liveUsageSoon(s); }
+    } else if (t === 'session.usage.updated') {
+      if (d.usage && d.usage.seconds) s.liveSecs = Number(d.usage.seconds) || s.liveSecs; liveUsageSoon(s);
+    } else if (t === 'session.closed') {
+      if (!s.ending && !s.closed) note('اتصال صوتی قطع شد. برای پایان میکروفون را بزنید.', true);
+    } else if (t === 'error') {
+      console.error('GPT-Live:', d.error);
+    }
+  }
+  async function startLive(s, context) {
+    s.live = true; s.bu = { input: 0, cached: 0, output: 0, responses: 0 }; s.liveSecs = 0; s.ub = ''; s.ab = '';
+    s.pc = new RTCPeerConnection();
+    s.audio = document.createElement('audio'); s.audio.autoplay = true; document.body.appendChild(s.audio);
+    s.pc.ontrack = event => { s.audio.srcObject = event.streams[0]; s.audio.play().catch(console.warn); };
+    s.pc.onconnectionstatechange = () => {
+      if (s.closed) return;
+      if (['failed', 'disconnected', 'closed'].includes(s.pc.connectionState)) note('اتصال صوتی قطع شد. برای پایان میکروفون را بزنید.', true);
+    };
+    s.mic.getTracks().forEach(track => s.pc.addTrack(track, s.mic));
+    s.dc = s.pc.createDataChannel('oai-events');
+    s.dc.onmessage = e => { if (!s.closed) { try { onLiveEvent(s, JSON.parse(e.data)); } catch (err) { console.warn(err); } } };
+    await s.pc.setLocalDescription(await s.pc.createOffer());
+    await new Promise(res => {
+      if (s.pc.iceGatheringState === 'complete') return res();
+      const done = () => { if (s.pc.iceGatheringState === 'complete') { s.pc.removeEventListener('icegatheringstatechange', done); res(); } };
+      s.pc.addEventListener('icegatheringstatechange', done); setTimeout(res, 6000);
+    });
+    if (s.closed) return null;
+    const response = await fetch('/api/voice/session', { method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(Object.assign({}, context, { engine: 'live', sdp: s.pc.localDescription.sdp })) });
+    const session = await response.json();
+    if (!response.ok || !session.sdp || !session.receipt) return { response, session };
+    await s.pc.setRemoteDescription({ type: 'answer', sdp: session.sdp });
+    s.t0 = Date.now();
+    return { response, session };
+  }
   async function start(context) {
     await recoverPending();
     if (localStorage.getItem(STORAGE_KEY)) {
@@ -161,9 +233,15 @@
     try {
       s.mic = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});
       if (s.closed) return;
-      const response = await fetch('/api/voice/session', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(context)});
-      const session = await response.json();
-      if (!response.ok || !session.value || !session.receipt) {
+      let response, session;
+      if (liveWanted(context)) {
+        const r = await startLive(s, context); if (!r) return;
+        response = r.response; session = r.session;
+      } else {
+        response = await fetch('/api/voice/session', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(context)});
+        session = await response.json();
+      }
+      if (!response.ok || !(session.value || session.sdp) || !session.receipt) {
         // this week's voice is used up: offer half of next week's allowance (next week gets that much less)
         const wk = session.quota && session.quota.week;
         if (response.status === 429 && session.week_used_up && wk && wk.can_borrow &&
@@ -200,6 +278,7 @@
           stop(s);
         }
       }, 1000);
+      if (s.live) { note('متصل شد — صحبت کنید.', true); return; }        // GPT-Live: already connected above
       const viaWs = window.RealtimeWS && (WS_FLAG === true || (WS_FLAG === null && session.transport === 'ws'));
       if (viaWs) {
         // reliable connection (TCP): the page sends and plays the audio itself (see realtime_ws.js)
@@ -248,6 +327,11 @@
     note('در حال پایان گفتگو...');
     // Give the transcription service a short opportunity to finish the last utterance.
     if (s.dc?.readyState === 'open') await new Promise(resolve => setTimeout(resolve, 1500));
+    if (s.live) {                       // GPT-Live: the last words become turns, the cost is reported, the session is closed
+      liveTurn(s, 'user'); liveTurn(s, 'assistant');
+      clearTimeout(s.usageT); liveUsage(s, true);
+      liveSend(s, { type: 'session.close' });
+    }
     teardown(s);
     if (s.receipt) {
       try { await fetch('/api/voice/finish', {

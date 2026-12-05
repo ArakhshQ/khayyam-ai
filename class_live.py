@@ -133,6 +133,50 @@ def session_body(voice_instructions, brain_instructions, tools, thinking=None, v
     return body
 
 
+# ---------------------------------------------------------------------------------------------------------------------------
+# Chat voice (talking with Khayyam in the chat, no board): the voice holds the conversation itself and hands only harder
+# questions to a fast brain, so most replies come at once. CHAT_VOICE_ENGINE=realtime goes back to gpt-realtime-2.1-mini.
+# ---------------------------------------------------------------------------------------------------------------------------
+def chat_engine():
+    return 'realtime' if os.getenv('CHAT_VOICE_ENGINE', 'live').strip().lower() == 'realtime' else 'live'
+
+
+def chat_brain_model():
+    return os.getenv('CHAT_BRAIN_MODEL', 'gpt-6-luna')
+
+
+CHAT_VOICE_NOTE = """
+
+# HOW YOU WORK IN THIS VOICE CHAT
+- You are talking live. Answer ordinary conversation YOURSELF, at once: greetings, feelings, opinions, advice, simple explanations, follow-ups.
+  Short, natural spoken Dari sentences (usually 1-3), warm and relaxed. No lists, no markdown, never read symbols aloud.
+- Delegate to your backend only when you need it: a fact you are not sure of (names, dates, numbers), a calculation or maths problem, a long or
+  exact explanation, translating a long text, or anything about current events. While it works, say nothing (no filler); then say its answer
+  naturally and completely, as yourself.
+- If the user interrupts you, stop and listen."""
+
+CHAT_BRAIN_NOTE = """You are the knowledge backend of «خیام», a Dari voice assistant talking live with a user. A voice model talks with the
+user and calls you only for things it needs help with. Your FINAL TEXT is spoken aloud by the voice: write only the words to say, in natural
+spoken Afghan Dari (unless the user speaks another language), short (1-4 sentences unless the user asked for more), no markdown, no lists,
+no symbols, no URLs. Be accurate; if you are not sure, say so briefly."""
+
+
+def chat_session_body(prompt, thinking=None):
+    effort = thinking if thinking in EFFORTS else 'low'
+    return {
+        'model': live_model(),
+        'instructions': prompt + CHAT_VOICE_NOTE,
+        'audio': {'output': {'voice': voice_name()}},
+        'delegation': {'type': 'responses', 'responses': {
+            'model': chat_brain_model(),
+            'instructions': CHAT_BRAIN_NOTE + '\n\n' + prompt,
+            'max_output_tokens': 1500,
+            'reasoning': {'effort': effort},
+            'text': {'verbosity': 'low'},
+        }},
+    }
+
+
 def _post(body, key, user_tag):
     req = urllib.request.Request(LIVE_URL, data=json.dumps(body).encode('utf-8'), method='POST', headers={
         'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json', 'OpenAI-Safety-Identifier': user_tag})

@@ -637,12 +637,16 @@
     }
   }
 
-  function showSwitchNotice(resetTs) {
+  function showSwitchNotice(resetTs, light) {
     if (switchNoticeShown) return;
     switchNoticeShown  = true;
     const notice       = document.createElement('div');
     notice.className   = 'limit-notice';
-    if (resetTs) {
+    if (light) {                       // this week's allowance is used up: a lighter model answers until the week ends
+      const days = ['یکشنبه', 'دوشنبه', 'سه‌شنبه', 'چهارشنبه', 'پنجشنبه', 'جمعه', 'شنبه'];
+      const d = resetTs ? new Date(resetTs * 1000) : null;
+      notice.textContent = 'سهمیهٔ گفتگوی این هفته تمام شد؛ تا ' + (d ? days[d.getDay()] : 'هفتهٔ بعد') + ' با مدل سبک‌تر جواب می‌دهم. برای جواب‌های قوی‌تر می‌توانید پلان را ارتقا دهید.';
+    } else if (resetTs) {
       const resetDate  = new Date(resetTs * 1000);
       const now        = new Date();
       const timeStr    = resetDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -681,7 +685,7 @@
       appendBubble('ai', data.error || data.reply || 'متأسفم، پاسخی دریافت نشد. لطفاً دوباره امتحان کنید.');
       return;
     }
-    if (data.switch_notice) showSwitchNotice(data.reset_ts);
+    if (data.switch_notice) showSwitchNotice(data.reset_ts, data.light);
     // Commit the server-assigned conversation ID before any optional UI work.
     if (data.conversation_id) {
       currentConvId = Number(data.conversation_id);
@@ -773,7 +777,7 @@
       currentConvId = Number(finalData.conversation_id);
       window.history.replaceState(null, '', `/chat?conv=${currentConvId}`);
     }
-    if (switched || (finalData && finalData.switch_notice)) showSwitchNotice(finalData && finalData.reset_ts);
+    if (switched || (finalData && finalData.switch_notice)) showSwitchNotice(finalData && finalData.reset_ts, finalData && finalData.light);
     try { clearFile(); } catch (uiError) { console.warn('Attachment UI reset failed:', uiError); }
     if (currentUser && (finalData ? finalData.conversation_id : true)) {
       // after a stop the server saves the partial answer a moment later
@@ -854,7 +858,7 @@
   async function openLiveVoiceChat() {
     if (!currentUser) { window.location.href = '/login'; return; }
     if (isLoading) return;
-    await window.KhayyamInlineVoice.toggle({mode:'chat', conversation_id:currentConvId || null});
+    await window.KhayyamInlineVoice.toggle({mode:'chat', conversation_id:currentConvId || null, thinking: chatThink()});
   }
   window.khayyamVoiceRender = (role, text) => {
     appendBubble(role === 'assistant' ? 'ai' : 'user', text);
@@ -880,6 +884,7 @@
   init();
 </script>
 <script src="/static/realtime_ws.js?v=20261131"></script>
-<script src="/static/voice_inline.js?v=20261203"></script>
+<script>window.KHY_CHAT_VOICE_ENGINE = {{ (chat_voice_engine or "realtime")|tojson }};</script>
+<script src="/static/voice_inline.js?v=20261206"></script>
 </body>
 </html>
