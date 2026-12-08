@@ -151,10 +151,36 @@
      (the WebRTC offer goes through it, the key stays there). The words come as fragments, grouped here into turns and saved as before. */
   const liveWanted = context => context && context.mode === 'chat' && window.KHY_CHAT_VOICE_ENGINE === 'live';
   function liveSend(s, m) { if (s.dc && s.dc.readyState === 'open') { m.event_id = 'kv_' + (++s.seq); s.dc.send(JSON.stringify(m)); } }
+  // The words come as fragments with their place on the session's timeline (start_ms/end_ms). A turn is the fragments of one speaker
+  // with no long pause and no speech of the other speaker between them ON THE TIMELINE: the student's words are often transcribed
+  // a moment after Khayyam has started answering, and must still land in the student's turn, before the answer.
+  const GAP = { user: 1500, assistant: 2200 };             // ms of pause on the timeline that end a turn
+  const QUIET = { user: 1600, assistant: 2400 };           // ms without a new fragment before a turn is shown
+  const clean = t => String(t || '').replace(/\[[^\]\n]{1,24}\]?/g, ' ').replace(/[ \t]{2,}/g, ' ').trim();   // [laugh], [music]...
   function liveTurn(s, role) {
-    const k = role === 'user' ? 'ub' : 'ab', t = s[k]; s[k] = '';
+    const k = role === 'user' ? 'ut' : 'at', t = s[k]; s[k] = null;
     clearTimeout(s[k + 'T']);
-    if (t && t.trim()) complete(s, role, role[0] + (++s.seq), t);
+    const text = t && clean(t.text);
+    if (text) complete(s, role, role[0] + (++s.seq), text);
+  }
+  function liveFragment(s, role, d) {
+    const k = role === 'user' ? 'ut' : 'at', o = role === 'user' ? 'at' : 'ut';
+    const now = Date.now();
+    const start = Number.isFinite(d.start_ms) ? d.start_ms : now - (s.t0 || now), end = Number.isFinite(d.end_ms) ? d.end_ms : start;
+    let t = s[k];
+    // a new turn: a long pause, or the other speaker spoke in between on the timeline
+    if (t && (start - t.end > GAP[role] || (s[o] && s[o].start > t.end && s[o].start < start) || (s.last && s.last[o] > t.end && s.last[o] < start))) {
+      liveTurn(s, role); t = null;
+    }
+    if (!t) t = s[k] = { text: '', start, end };
+    t.text += d.delta; t.end = Math.max(t.end, end);
+    s.last = s.last || {}; s.last[k] = Math.max(s.last[k] || 0, end);
+    clearTimeout(s[k + 'T']);
+    s[k + 'T'] = setTimeout(() => {
+      if (role === 'assistant') { if (s.ut && s.ut.start <= (s.at && s.at.start)) liveTurn(s, 'user'); note('متصل است — صحبت کنید.'); }
+      else if (s.at && s.at.start < (s.ut && s.ut.start)) liveTurn(s, 'assistant');
+      liveTurn(s, role);
+    }, QUIET[role]);
   }
   function liveUsage(s, final) {
     if (!s.receipt) return;
@@ -168,21 +194,51 @@
     } catch (_) {}
   }
   function liveUsageSoon(s) { if (!s.usageT) s.usageT = setTimeout(() => { s.usageT = 0; liveUsage(s, false); }, 20000); }
+  // the backend asked for a picture, a search or a file: our server runs it (same allowance as the chat), the picture or file is
+  // shown in the conversation, and the backend gets the result so the voice can say it is ready
+  async function liveTools(s, calls) {
+    for (const c of calls) {
+      let res = { output: { ok: false, error: 'failed', message: 'Temporarily not possible.' }, markers: [] };
+      s.tools = (s.tools || 0) + 1; s.lastAct = Date.now();
+      const label = { generate_image: 'در حال ساختن تصویر...', edit_image: 'در حال ویرایش تصویر...', add_text_to_image: 'در حال نوشتن متن روی تصویر...',
+                      web_search: 'در حال جستجو در وب...', create_document: 'در حال ساختن فایل...' }[c.name] || 'در حال کار...';
+      note(label, true);
+      try {
+        const r = await fetch('/api/voice/tool', { method: 'POST', headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({ receipt: s.receipt, name: c.name, arguments: c.arguments || '{}' }) });
+        if (r.ok) res = await r.json();
+      } catch (_) {}
+      s.tools -= 1; s.lastAct = Date.now();
+      if (s.closed) return;
+      if (res.markers && res.markers.length) {
+        if (s.ut) liveTurn(s, 'user');
+        complete(s, 'assistant', 'm' + (++s.seq), res.markers.join('\n'));
+      }
+      liveSend(s, { type: 'response.item.create', item: { type: 'function_call_output', call_id: c.call_id, output: JSON.stringify(res.output || {}) } });
+    }
+    if (!s.closed) { liveSend(s, { type: 'response.create' }); note('متصل است — صحبت کنید.'); }
+  }
   function onLiveEvent(s, d) {
     const t = d.type;
     if (t === 'session.input_transcript.delta' && d.delta) {
       s.lastAct = Date.now(); note('در حال شنیدن...');
-      if (s.ab) liveTurn(s, 'assistant');                   // the user talks over Khayyam: what was said so far is one turn
-      s.ub = (s.ub || '') + d.delta; clearTimeout(s.ubT); s.ubT = setTimeout(() => liveTurn(s, 'user'), 1100);
+      liveFragment(s, 'user', d);
     } else if (t === 'session.output_transcript.delta' && d.delta) {
       s.lastAct = Date.now(); note('خیام صحبت می‌کند...');
-      if (s.ub) liveTurn(s, 'user');
-      s.ab = (s.ab || '') + d.delta; clearTimeout(s.abT); s.abT = setTimeout(() => { liveTurn(s, 'assistant'); note('متصل است — صحبت کنید.'); }, 1300);
+      liveFragment(s, 'assistant', d);
     } else if (t === 'session.delegation.created') {
       s.lastAct = Date.now(); note('خیام فکر می‌کند...');
-    } else if (t === 'response.event' && d.event && d.event.type === 'response.completed') {
-      const u = (d.event.response || {}).usage;
-      if (u) { s.bu.input += u.input_tokens || 0; s.bu.cached += (u.input_tokens_details || {}).cached_tokens || 0; s.bu.output += u.output_tokens || 0; s.bu.responses += 1; liveUsageSoon(s); }
+    } else if (t === 'response.event' && d.event) {
+      const ev = d.event, key = d.delegation_id || 'page';
+      s.calls = s.calls || {};
+      if (ev.type === 'response.output_item.done' && ev.item && ev.item.type === 'function_call') {
+        (s.calls[key] = s.calls[key] || []).push({ name: ev.item.name, arguments: ev.item.arguments, call_id: ev.item.call_id });
+      } else if (ev.type === 'response.completed' || ev.type === 'response.failed' || ev.type === 'response.incomplete') {
+        const u = (ev.response || {}).usage;
+        if (u) { s.bu.input += u.input_tokens || 0; s.bu.cached += (u.input_tokens_details || {}).cached_tokens || 0; s.bu.output += u.output_tokens || 0; s.bu.responses += 1; liveUsageSoon(s); }
+        const calls = s.calls[key] || []; delete s.calls[key];
+        if (calls.length) liveTools(s, calls);
+      }
     } else if (t === 'session.usage.updated') {
       if (d.usage && d.usage.seconds) s.liveSecs = Number(d.usage.seconds) || s.liveSecs; liveUsageSoon(s);
     } else if (t === 'session.closed') {
@@ -192,7 +248,7 @@
     }
   }
   async function startLive(s, context) {
-    s.live = true; s.bu = { input: 0, cached: 0, output: 0, responses: 0 }; s.liveSecs = 0; s.ub = ''; s.ab = '';
+    s.live = true; s.bu = { input: 0, cached: 0, output: 0, responses: 0 }; s.liveSecs = 0; s.ut = null; s.at = null;
     s.pc = new RTCPeerConnection();
     s.audio = document.createElement('audio'); s.audio.autoplay = true; document.body.appendChild(s.audio);
     s.pc.ontrack = event => { s.audio.srcObject = event.streams[0]; s.audio.play().catch(console.warn); };
@@ -328,6 +384,7 @@
     // Give the transcription service a short opportunity to finish the last utterance.
     if (s.dc?.readyState === 'open') await new Promise(resolve => setTimeout(resolve, 1500));
     if (s.live) {                       // GPT-Live: the last words become turns, the cost is reported, the session is closed
+      if (s.at && s.ut && s.at.start < s.ut.start) liveTurn(s, 'assistant');
       liveTurn(s, 'user'); liveTurn(s, 'assistant');
       clearTimeout(s.usageT); liveUsage(s, true);
       liveSend(s, { type: 'session.close' });

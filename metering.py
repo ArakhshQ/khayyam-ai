@@ -464,8 +464,12 @@ def _reserve_chat(db, uid, plan, options, estimated_input, charged_input, max_ou
             return g, ix
     # this week's part is used up: the light model, within the month's small light amount
     oss_ok = any(str(o.get('model', '')).startswith('openai/gpt-oss') for o in options)
+    try:
+        from router import model_unavailable
+    except Exception:
+        model_unavailable = lambda m: False
     for model in LIGHT_MODELS:
-        if model.startswith('openai/gpt-oss') and not oss_ok:
+        if (model.startswith('openai/gpt-oss') and not oss_ok) or model_unavailable(model):
             continue
         out = max(120, min(max_output, 1500))
         cost = usd_micro(model, estimated_input, out)

@@ -13,8 +13,17 @@
   'use strict';
   var TL = global.TutorLive; if (!TL || !TL.Session) return;
   var Base = TL.Session, BP = Base.prototype;
-  var VOICE_GAP = 1300;               // ms without a word from the voice: it has finished saying something
-  var STUDENT_GAP = 1100;             // ms without a word from the student: they have finished a sentence
+  // Words come as fragments with their place on the session timeline (start_ms/end_ms). One turn = fragments without a long pause
+  // on the timeline; the student's words often arrive a moment after the voice has started answering and still belong before it.
+  var VOICE_GAP = 2400;               // ms without a new fragment from the voice: it has finished saying something
+  var STUDENT_GAP = 1600;             // ms without a new fragment from the student: they have finished
+  var PAUSE = { voice: 2200, student: 1500 };   // a pause this long ON THE TIMELINE starts a new turn
+  function span(e, t0) {
+    var now = Date.now() - (t0 || Date.now());
+    var a = e && isFinite(e.start_ms) ? Number(e.start_ms) : now, b = e && isFinite(e.end_ms) ? Number(e.end_ms) : a;
+    return [a, b];
+  }
+  function cleanWords(t) { return String(t || '').replace(/\[[^\]\n]{1,24}\]?/g, ' ').replace(/[ \t]{2,}/g, ' ').trim(); }
   var STUCK_MS = 90000;               // a brain reply with no news for this long is treated as gone
   var IMG_MAX = 150000;               // characters of a picture sent over the voice connection (larger ones are made smaller first)
 
@@ -158,8 +167,8 @@
     if (t === 'session.started') { if (this._ready) this._ready(); this.log('started', (e.session && e.session.id) || ''); }
     else if (t === 'session.delegation.created') this.onDelegation(e.delegation || {});
     else if (t === 'response.event') this.onBrain(e.event || {}, e.delegation_id || 'page');
-    else if (t === 'session.output_transcript.delta') this.onVoice(e.delta || '');
-    else if (t === 'session.input_transcript.delta') this.onStudent(e.delta || '');
+    else if (t === 'session.output_transcript.delta') this.onVoice(e.delta || '', e);
+    else if (t === 'session.input_transcript.delta') this.onStudent(e.delta || '', e);
     else if (t === 'session.usage.updated') {
       if (e.usage && e.usage.seconds) this.liveSecs = Number(e.usage.seconds) || this.liveSecs;
       if (e.context_window && e.context_window.usage_ratio != null) this.ctxRatio = e.context_window.usage_ratio;
@@ -285,24 +294,27 @@
   P.needsBoard = function () { return false; };
 
   /* ───────── the voice speaking ───────── */
-  P.onVoice = function (delta) {
+  P.onVoice = function (delta, e) {
     if (!delta) return;
-    var now = Date.now(), self = this;
+    var now = Date.now(), self = this, sp = span(e, this.startedAt);
     this.lastAct = now;
+    if (this.vb && sp[0] - this.vb.end > PAUSE.voice) { clearTimeout(this.vbT); this.voiceDone(); }
     if (!this.vb) {
-      this.vb = { text: '', t0: now };
+      if (this.sb && this.sb.start <= sp[0] && now - this.sb.seen > 400) { clearTimeout(this.sbT); this.studentDone(); }
+      this.vb = { text: '', t0: now, start: sp[0], end: sp[1] };
       if (this.audio && this.cutUntilNext) { this.audio.muted = false; this.cutUntilNext = false; }
       this.o.onState('speaking');
     }
-    this.vb.text += delta; this.spEnd = now + 900;
+    this.vb.text += delta; this.vb.end = Math.max(this.vb.end, sp[1]); this.spEnd = now + 900;
     this.releaseCues(false);
     clearTimeout(this.vbT); this.vbT = setTimeout(function () { self.voiceDone(); }, VOICE_GAP);
   };
   P.voiceDone = function () {
     var b = this.vb; this.vb = null; if (!b) return;
+    if (this.sb && this.sb.start <= b.start) { clearTimeout(this.sbT); this.studentDone(); }   // the student's words came first
     this.voiceEndAt = Date.now();
     this.releaseCues(true);
-    var said = b.text.trim();
+    var said = cleanWords(b.text);
     if (said) { this.transcript.push({ role: 'assistant', text: said }); this.o.onAiText(said); this.log('tutor', said); this.dirTutor(said); }
     if (this.ending && this.endingAt && b.t0 >= this.endingAt - 500) {          // the goodbye has been said: close now
       var self = this; clearTimeout(this.endT); this.endT = setTimeout(function () { if (!self.closed) self.o.onEnd(); }, 1200);
@@ -329,26 +341,27 @@
   };
 
   /* ───────── the student speaking ───────── */
-  P.onStudent = function (delta) {
+  P.onStudent = function (delta, e) {
     if (!delta) return;
-    var now = Date.now(), self = this;
+    var now = Date.now(), self = this, sp = span(e, this.startedAt);
     this.lastAct = now;
+    if (this.sb && sp[0] - this.sb.end > PAUSE.student) { clearTimeout(this.sbT); this.studentDone(); }
     if (!this.sb) {
-      this.sb = { text: '', t0: now };
+      this.sb = { text: '', t0: now, start: sp[0], end: sp[1], seen: now };
       this.userSpeaking = true; this.talkAt = now; this.nudged = false;
       if (this.holdT) { clearTimeout(this.holdT); this.holdT = 0; }
       this.o.onState('listening');
       this.flush();                                  // everything waiting goes on the board now (it matches what the server saved)
       this.dirInject();                              // where the class is, for the brain's next turn
     }
-    this.sb.text += delta;
+    this.sb.text += delta; this.sb.end = Math.max(this.sb.end, sp[1]); this.sb.seen = now;
     clearTimeout(this.sbT); this.sbT = setTimeout(function () { self.studentDone(); }, STUDENT_GAP);
   };
   P.studentDone = function () {
     var b = this.sb; this.sb = null; this.userSpeaking = false; this.lastStop = Date.now();
     if (this.talkAt) { this.talkMs += Date.now() - this.talkAt; this.talkAt = 0; }
     if (!b) return;
-    var tx = b.text.trim(); if (!tx) return;
+    var tx = cleanWords(b.text); if (!tx) return;
     this.log('student', tx); this.dirStudent(tx);
     this.transcript.push({ role: 'user', text: tx }); this.o.onUserText(tx);
     this.o.onState('thinking');

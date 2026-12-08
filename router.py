@@ -273,9 +273,34 @@ _UNAVAILABLE = {}
 UNAVAILABLE_SECONDS = int(os.getenv('ROUTER_MODEL_COOLDOWN', '900'))
 
 
+# A whole provider can be out: OpenAI says the account has no credits left. Then every OpenAI model fails the same way, so
+# for a short while none of them is tried (no 3 failing calls and 7 s of waiting per message); other providers still answer.
+_PROVIDER_DOWN = {}
+PROVIDER_DOWN_SECONDS = int(os.getenv('PROVIDER_DOWN_SECONDS', '120') or 120)
+_NO_CREDIT = ('insufficient_quota', 'credit_balance_exhausted', 'billing_hard_limit', 'exceeded your current quota', 'no credits remaining')
+
+
+def provider_of(model):
+    return 'groq' if str(model).startswith('openai/gpt-oss') else 'openai'
+
+
 def mark_unavailable(model, exc):
     import time as _t
     t = str(exc).lower()
+    if any(k in t for k in _NO_CREDIT):
+        prov = provider_of(model)
+        first = _PROVIDER_DOWN.get(prov, 0) < _t.time()
+        _PROVIDER_DOWN[prov] = _t.time() + PROVIDER_DOWN_SECONDS
+        if first:
+            try:
+                import monitor
+                monitor.notify('Khayyam: %s has no credits left' % prov.upper(),
+                               'Every %s model is refused with "%s". Add credits in the %s billing page; until then those models are '
+                               'skipped (checked again every %d s).' % (prov, 'no credits', prov, PROVIDER_DOWN_SECONDS),
+                               key='no-credit-' + prov, every=1800)
+            except Exception:
+                pass
+        return True
     if any(k in t for k in ('model_not_found', 'does not exist', 'not have access to model', 'unsupported model',
                             'invalid model', 'no such model', 'model not found')):
         _UNAVAILABLE[str(model)] = _t.time() + UNAVAILABLE_SECONDS
@@ -283,8 +308,20 @@ def mark_unavailable(model, exc):
     return False
 
 
+def provider_down(model):
+    import time as _t
+    return _PROVIDER_DOWN.get(provider_of(model), 0) > _t.time()
+
+
+def still_usable(options):
+    """The options left after a failure, without models that are known not to work right now."""
+    return [o for o in options if not model_unavailable(o.get('model'))]
+
+
 def model_unavailable(model):
     import time as _t
+    if provider_down(model):
+        return True
     until = _UNAVAILABLE.get(str(model))
     if not until:
         return False

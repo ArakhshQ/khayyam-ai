@@ -636,7 +636,7 @@ def _metered_completion(feature, system_prompt, messages, user_id, plan,
             app.logger.exception('Provider call failed (%s); trying the next affordable model', grant['model'])
             if khr.mark_unavailable(grant['model'], exc):
                 app.logger.warning('Model %s is not available to this account: skipped for a while', grant['model'])
-            options = options[idx + 1:]
+            options = khr.still_usable(options[idx + 1:])
     return None, True, None, 'error'
 
 
@@ -1039,7 +1039,7 @@ def _open_metered_stream(feature, system_prompt, messages, user_id, plan, temper
             except Exception:
                 db.session.rollback()
                 app.logger.exception('Could not settle reservation after stream error')
-            options = options[idx + 1:]
+            options = khr.still_usable(options[idx + 1:])
             continue
         if first is None:                                    # the provider ended without any visible text
             _close_quietly(stream)
@@ -2655,7 +2655,7 @@ def _tool_round(ctx, messages, tools, max_output=1500):
                 db.session.rollback()
             app.logger.exception('Tool round failed (%s); trying the next affordable model', model)
             khr.mark_unavailable(model, exc)
-            options = options[idx + 1:]
+            options = khr.still_usable(options[idx + 1:])
             continue
         usage = _usage_pair(resp)
         try:
@@ -4465,6 +4465,47 @@ def _class_live_session(data, context, instructions, quota, pool, api_key, mode=
                    receipt=receipt, mode=mode, allowance_seconds=remaining, manual_turns=False, warning_seconds=VOICE_WARNING_SECONDS,
                    monthly_remaining_seconds=quota.get('monthly_remaining_seconds'),
                    allowance_deadline=int(now.replace(tzinfo=timezone.utc).timestamp()) + remaining)
+
+
+@app.route("/api/voice/tool", methods=["POST"])
+@limiter.limit("20 per minute")
+@login_required
+def voice_chat_tool():
+    """The chat voice's backend asked for a tool (a picture, a web search, a file): run it as the chat would (chat_tools.py,
+    same allowances and refunds) and return what the backend reads, plus the markers that show the picture or file in the chat."""
+    data = request.get_json(silent=True) or {}
+    try:
+        receipt = URLSafeSerializer(app.secret_key, salt="khayyam-voice-v2").loads(str(data.get("receipt") or ""))
+        if receipt.get("uid") != current_user.id or receipt.get("mode") != "chat" or not 0 <= time.time() - int(receipt.get("issued", 0)) <= 7200:
+            return jsonify(error="Voice session expired"), 403
+        sid = str(receipt.get("sid") or "")
+    except (BadSignature, ValueError, TypeError, AttributeError):
+        return jsonify(error="Invalid voice session"), 403
+    name = str(data.get("name") or "")
+    if name not in chat_tools.EXECUTORS:
+        return jsonify(output={'ok': False, 'error': 'failed', 'message': 'unknown tool'}, markers=[])
+    args = data.get("arguments")
+    args = args if isinstance(args, str) else json.dumps(args or {})
+    if len(args) > 20000:
+        return jsonify(output={'ok': False, 'error': 'failed', 'message': 'arguments too long'}, markers=[])
+    conv_id = None
+    try:
+        conv_id = db.session.execute(sql_text("SELECT conversation_id FROM voice_save_sessions WHERE session_id=:s AND user_id=:u"),
+                                     {"s": sid, "u": current_user.id}).scalar()
+    except Exception:
+        db.session.rollback()
+    env = chat_tools.Env(db, current_user.id, _tools_plan(current_user.id, active_chat_plan(current_user)), conv_id, None, app.logger)
+    out = chat_tools.run(env, name, args)
+    kinds = {}
+    try:
+        a = json.loads(args or '{}')
+        if name == 'create_document':
+            kinds = {m: str(a.get('format') or 'pdf').lower() for m in env.media_ids}
+    except ValueError:
+        pass
+    markers = ['[[media:%s:%s]]' % (kinds.get(m, 'image'), m) for m in env.media_ids if re.fullmatch(r'[0-9a-f]{32}', str(m))]
+    return jsonify(output=out, markers=markers, label=chat_tools.STATUS.get(name, ''),
+                   sources=[{'title': x.get('title'), 'url': x.get('url')} for x in env.sources][:6])
 
 
 @app.route("/api/voice/save", methods=["POST"])

@@ -153,17 +153,39 @@ CHAT_VOICE_NOTE = """
 - Delegate to your backend only when you need it: a fact you are not sure of (names, dates, numbers), a calculation or maths problem, a long or
   exact explanation, translating a long text, or anything about current events. While it works, say nothing (no filler); then say its answer
   naturally and completely, as yourself.
+- PICTURES, WEB SEARCH, FILES: you cannot make them yourself, your backend can. When the user asks for a picture (to make, change or
+  put text on), for something to be looked up on the web, or for a file (PDF, Word, Excel), ALWAYS delegate, never say you cannot.
+  A picture takes 10-30 seconds: say ONE short sentence that you are making it, then wait quietly; when the backend's answer comes,
+  say it (the picture or file appears in the chat by itself; do not describe it at length).
 - If the user interrupts you, stop and listen."""
 
 CHAT_BRAIN_NOTE = """You are the knowledge backend of «خیام», a Dari voice assistant talking live with a user. A voice model talks with the
 user and calls you only for things it needs help with. Your FINAL TEXT is spoken aloud by the voice: write only the words to say, in natural
 spoken Afghan Dari (unless the user speaks another language), short (1-4 sentences unless the user asked for more), no markdown, no lists,
-no symbols, no URLs. Be accurate; if you are not sure, say so briefly."""
+no symbols, no URLs. Be accurate; if you are not sure, say so briefly.
+TOOLS: generate_image / edit_image / add_text_to_image make or change pictures (prompts in English; the picture is shown in the chat by
+itself), web_search looks things up (answer from its result), create_document makes a file. When the user asks for any of these, CALL
+THE TOOL; never just describe what a picture would look like. After a picture or file, say one short sentence that it is in the chat.
+If a tool says it failed or the allowance is used up, say so kindly in one sentence."""
+
+
+def chat_tools_spec():
+    """The chat's tools (chat_tools.py), in the Responses API's flat format, for the voice's backend."""
+    try:
+        import chat_tools
+        out = []
+        for t in chat_tools.specs({'image', 'search', 'doc'}, False, True):
+            f = t.get('function') or {}
+            if f.get('name'):
+                out.append({'type': 'function', 'name': f['name'], 'description': f.get('description', ''), 'parameters': f.get('parameters') or {}})
+        return out
+    except Exception:
+        return []
 
 
 def chat_session_body(prompt, thinking=None):
     effort = thinking if thinking in EFFORTS else 'low'
-    return {
+    body = {
         'model': live_model(),
         'instructions': prompt + CHAT_VOICE_NOTE,
         'audio': {'output': {'voice': voice_name()}},
@@ -175,6 +197,10 @@ def chat_session_body(prompt, thinking=None):
             'text': {'verbosity': 'low'},
         }},
     }
+    tools = chat_tools_spec()
+    if tools:
+        body['delegation']['responses'].update(tools=tools, tool_choice='auto', parallel_tool_calls=False)
+    return body
 
 
 def _post(body, key, user_tag):
