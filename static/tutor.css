@@ -420,10 +420,7 @@
   background: var(--warn-bg, #fff4e0); color: var(--warn-fg, #8a5a00); border: 1px solid rgba(183, 121, 31, .35); white-space: nowrap; }
 .mode-pill[hidden] { display: none; }
 /* how deeply the teacher thinks (sent when the class voice starts) */
-.think-pick { font: inherit; font-size: 12.5px; padding: 3px 6px; margin-inline-end: 6px; border-radius: 999px; border: 1px solid var(--border, #e2d9c1);
-  background: var(--surface, #fff); color: var(--text, #10261f); max-width: 128px; cursor: pointer; }
-@media (max-width: 520px) { .think-pick { font-size: 11.5px; max-width: 112px; padding: 2px 4px; flex-shrink: 0; } }
-/* a phone in a live class has no room in the header (microphone, hand, end, tabs): the level is chosen before the class starts */
-@media (max-width: 600px) { .class-main:has(#classroom[data-live]) .think-pick { display: none; } }
+/* the thinking level (think_pick.css): a phone in a live class has no room in the header (microphone, hand, end, tabs); it is chosen before the class */
+@media (max-width: 600px) { .class-main:has(#classroom[data-live]) .tp { display: none; } }
 .voice-out { opacity: .55; position: relative; }
 .voice-out::after { content: ''; position: absolute; inset: 22% 46%; border-radius: 2px; background: currentColor; transform: rotate(45deg); pointer-events: none; }

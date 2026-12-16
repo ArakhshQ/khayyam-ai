@@ -1,0 +1,46 @@
+/* How deeply Khayyam thinks: the header button and its menu (think_pick.js), on the class page and the chat */
+.tp { position: relative; flex: none; display: inline-flex; }
+.tp select.think-pick { position: absolute; inset: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.tp-btn {
+  display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 0 12px 0 10px; border-radius: 999px;
+  border: 1px solid var(--line-light, #e2d9c1); background: var(--paper, #fffdf8); color: var(--ink, #10261f);
+  font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; white-space: nowrap;
+  transition: background .2s, border-color .2s, box-shadow .2s;
+}
+.tp-btn:hover { border-color: rgba(15, 92, 73, .35); background: #fff; }
+.tp-btn:focus-visible { outline: 2px solid var(--emerald, #0f5c49); outline-offset: 2px; }
+.tp.open .tp-btn { border-color: var(--emerald, #0f5c49); box-shadow: 0 0 0 3px rgba(15, 92, 73, .10); }
+.tp-btn[data-level="medium"], .tp-btn[data-level="high"] { color: var(--emerald, #0f5c49); }
+.tp-pre { color: var(--ink-soft, #4d5f57); font-weight: 500; }
+.tp-chev { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; opacity: .6; transition: transform .2s; }
+.tp.open .tp-chev { transform: rotate(180deg); }
+.tp-bars { width: 16px; height: 16px; flex: none; }
+.tp-bars rect { fill: rgba(16, 38, 31, .16); }
+.tp-bars rect.on { fill: var(--emerald, #0f5c49); }
+
+.tp-menu {
+  position: absolute; top: calc(100% + 8px); left: 0; z-index: 60; width: 272px; max-width: calc(100vw - 20px); padding: 6px;
+  border-radius: 16px; border: 1px solid var(--line-light, #e2d9c1); background: #fff;
+  box-shadow: 0 14px 34px rgba(16, 38, 31, .14), 0 2px 6px rgba(16, 38, 31, .06);
+  animation: tp-in .16s ease-out;
+}
+@keyframes tp-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+.tp-head { padding: 6px 10px 4px; font-size: 12px; font-weight: 600; color: var(--ink-soft, #4d5f57); }
+.tp-opt {
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px; border: 0; border-radius: 11px; background: transparent;
+  color: var(--ink, #10261f); font: inherit; text-align: right; cursor: pointer;
+}
+.tp-opt:hover, .tp-opt:focus-visible { background: rgba(15, 92, 73, .07); outline: none; }
+.tp-opt[aria-selected="true"] { background: rgba(15, 92, 73, .10); }
+.tp-opt .tp-bars { width: 18px; height: 18px; }
+.tp-txt { display: grid; gap: 1px; flex: 1; min-width: 0; }
+.tp-txt b { font-size: 14px; font-weight: 700; }
+.tp-txt small { font-size: 12px; color: var(--ink-soft, #4d5f57); line-height: 1.5; }
+.tp-ok { width: 16px; height: 16px; flex: none; fill: none; stroke: var(--emerald, #0f5c49); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; visibility: hidden; }
+.tp-opt[aria-selected="true"] .tp-ok { visibility: visible; }
+
+@media (max-width: 520px) {
+  .tp-btn { min-height: 34px; padding: 0 9px 0 8px; gap: 5px; font-size: 12.5px; }
+  .tp-pre { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .tp-menu { animation: none; } .tp-chev { transition: none; } }
