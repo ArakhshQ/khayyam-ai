@@ -429,3 +429,5 @@
 .class-notes svg { width: 17px; height: 17px; flex: none; }
 .class-notes:hover { background: rgba(216, 178, 90, .12); }
 .class-notes.busy { opacity: .6; pointer-events: none; }
+
+.two-links { display: flex; flex-wrap: wrap; gap: 8px 22px; }

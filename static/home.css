@@ -58,7 +58,7 @@ body.home { background: var(--night); }
 .hero-title .line > span { display: inline-block; transform: translateY(115%); animation: lineUp 1.3s var(--ease) forwards; }
 .hero-title .line:nth-child(1) > span { animation-delay: .7s; }
 .hero-title .line:nth-child(2) > span { animation-delay: .95s; }
-.hero-sub { margin-top: 22px; max-width: 30em; font-size: clamp(16px, 1.7vw, 20px); font-weight: 300; color: rgba(251, 247, 236, .88); opacity: 0; animation: fadeIn 1.2s 1.5s var(--ease) forwards; }
+.hero-sub { margin-top: 22px; max-width: 25em; font-size: clamp(16px, 1.7vw, 20px); font-weight: 300; color: rgba(251, 247, 236, .88); opacity: 0; animation: fadeIn 1.2s 1.5s var(--ease) forwards; }
 .hero-cta { margin-top: 32px; display: flex; flex-wrap: wrap; gap: 12px; opacity: 0; animation: fadeIn 1.2s 1.75s var(--ease) forwards; }
 
 /* the five things you can do */
@@ -85,10 +85,10 @@ body.home { background: var(--night); }
 .split { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(32px, 6vw, 88px); align-items: center; }
 
 /* ───────── chat preview on paper ───────── */
-.sec-chat { background: linear-gradient(to bottom, var(--night), var(--forest) 18%, var(--forest) 100%); }
+.sec-chat { background: var(--night-2); }
 .prompt-chips { margin-top: 28px; display: flex; flex-wrap: wrap; gap: 10px; }
-.sec-chat .chip { color: var(--mist); border-color: var(--line-dark); background: rgba(251, 247, 236, .04); text-decoration: none; }
-.sec-chat .chip:hover { background: rgba(216, 178, 90, .14); border-color: var(--gold); color: var(--gold-hi); }
+.prompt-chips .chip { color: var(--mist); border-color: var(--line-dark); background: rgba(251, 247, 236, .04); text-decoration: none; }
+.prompt-chips .chip:hover { background: rgba(216, 178, 90, .14); border-color: var(--gold); color: var(--gold-hi); }
 .paper-card {
   background: var(--paper); color: var(--ink); border-radius: var(--r-lg);
   box-shadow: 0 40px 90px -30px rgba(0, 0, 0, .75), 0 0 0 1px rgba(216, 178, 90, .25);
@@ -106,7 +106,7 @@ body.home { background: var(--night); }
 .typing i:nth-child(2) { animation-delay: .15s; } .typing i:nth-child(3) { animation-delay: .3s; }
 
 /* ───────── green board ───────── */
-.sec-class { background: var(--forest); }
+.sec-class { background: linear-gradient(to bottom, var(--night), var(--forest) 18%, var(--forest) 100%); }
 .sec-class .split { grid-template-columns: 1.15fr 1fr; }
 .board {
   position: relative; aspect-ratio: 16 / 10.5; border-radius: 10px; padding: clamp(14px, 2.2vw, 28px);

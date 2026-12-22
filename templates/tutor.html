@@ -17,7 +17,7 @@
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/khayyam.css?v=20261131">
   <link rel="stylesheet" href="/static/chat.css?v=20261222">
-  <link rel="stylesheet" href="/static/tutor.css?v=20261222">
+  <link rel="stylesheet" href="/static/tutor.css?v=20261223">
   <link rel="stylesheet" href="/static/think_pick.css?v=20261216">
 </head>
 <body class="app on-light tutor-page">
@@ -80,8 +80,8 @@
     </div>
 
     <nav class="side-icons" aria-label="بخش‌ها">
-      <a class="side-ico" href="/chat" title="گفتگو" aria-label="گفتگو"><svg><use href="#i-chat"/></svg></a>
       <a class="side-ico active" href="/tutor" title="استاد" aria-label="استاد" aria-current="page"><svg><use href="#i-cap"/></svg></a>
+      <a class="side-ico" href="/chat" title="گفتگوی آزاد" aria-label="گفتگوی آزاد"><svg><use href="#i-chat"/></svg></a>
       <a class="side-ico" href="/profile" title="پروفایل" aria-label="پروفایل"><svg><use href="#i-user"/></svg></a>
       <a class="side-ico" href="/pricing" title="قیمت‌ها" aria-label="قیمت‌ها"><svg><use href="#i-tag"/></svg></a>
     </nav>
@@ -227,11 +227,11 @@
       <h1>امروز چه چیزی بیاموزیم؟</h1>
       <p>موضوع را به زبان خودتان بگویید؛ از ریاضی و زبان تا برنامه‌نویسی و تاریخ. استاد برایتان یک مسیر درس می‌چیند و یکی‌یکی آموزش می‌دهد.</p>
       <div class="suggestion-grid start-chips">
+        <button class="suggestion" type="button" data-say="می‌خواهم برای کانکور آماده شوم">آماده‌گی کانکور</button>
         <button class="suggestion" type="button" data-say="می‌خواهم ریاضی ابتدایی را از اول یاد بگیرم">ریاضی ابتدایی</button>
         <button class="suggestion" type="button" data-say="می‌خواهم زبان انگلیسی یاد بگیرم">زبان انگلیسی</button>
         <button class="suggestion" type="button" data-say="می‌خواهم برنامه‌نویسی را شروع کنم">برنامه‌نویسی</button>
         <button class="suggestion attach-chip" type="button" onclick="pickFile()">عکس یا صفحهٔ کتاب بفرستید</button>
-        <button class="suggestion" type="button" data-say="می‌خواهم برای کنکور آماده شوم">آمادگی کنکور</button>
       </div>
       <div class="resume-box" id="resume-box"></div>
       <button class="sample-link" type="button" onclick="loadSample()">دیدن یک صنف نمونه</button>
@@ -251,7 +251,7 @@
 <script src="/static/realtime_ws.js?v=20261131"></script>
 <script src="/static/tutor_live.js?v=20261222"></script>
 <script src="/static/tutor_glive.js?v=20261222"></script>
-<script src="/static/tutor.js?v=20261222"></script>
+<script src="/static/tutor.js?v=20261223"></script>
 <script src="/static/think_pick.js?v=20261216"></script>
 </body>
 </html>

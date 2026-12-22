@@ -5,20 +5,20 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="csrf-token" content="{{ csrf_token() }}">
   <meta name="theme-color" content="#04130f">
-  <title>خیام — همراه هوشمند شما</title>
+  <title>خیام — استاد شخصی شما</title>
   <link rel="canonical" href="{{ public_url }}/">
   <meta property="og:type" content="website"><meta property="og:site_name" content="خیام"><meta property="og:locale" content="fa_AF">
-  <meta property="og:title" content="خیام — همراه هوشمند شما"><meta property="og:description" content="دستیار هوشمند به زبان دری: گفتگو، صدای زنده و استاد شخصی برای یادگیری هر موضوع.">
+  <meta property="og:title" content="خیام — استاد شخصی شما"><meta property="og:description" content="استاد شخصی به زبان دری: صنف زنده با صدا، تخته و تمرین برای هر موضوع؛ و گفتگوی آزاد برای هر روز.">
   <meta property="og:url" content="{{ public_url }}/"><meta property="og:image" content="{{ public_url }}/static/img/og.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="description" content="خیام یک دستیار هوشمند به زبان دری است: گفتگو، صدای زنده و استاد شخصی برای یادگیری هر موضوع.">
+  <meta name="description" content="خیام استاد شخصی شما به زبان دری است: صنف زنده با صدا، تخته و تمرین برای هر موضوع؛ و گفتگوی آزاد برای هر روز.">
   <link rel="preload" href="/static/fonts/vazirmatn-var.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/static/fonts/amiri-arabic-700-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/static/img/hero-wide.webp" as="image" media="(min-width: 761px)">
   <link rel="preload" href="/static/img/hero-tall.webp" as="image" media="(max-width: 760px)">
     <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/khayyam.css?v=20261131">
-  <link rel="stylesheet" href="/static/home.css?v=20261020">
+  <link rel="stylesheet" href="/static/home.css?v=20261223">
   <script src="/static/main.js?v=20261222"></script>
 </head>
 <body class="home">
@@ -36,8 +36,8 @@
   </a>
   <nav class="nav-links" aria-label="صفحه‌ها">
     <a class="nav-link" href="/" aria-current="page">خانه</a>
-    <a class="nav-link" href="/chat">گفتگو</a>
     <a class="nav-link" href="/tutor">استاد</a>
+    <a class="nav-link" href="/chat">گفتگو</a>
     <a class="nav-link" href="/pricing">قیمت‌ها</a>
   </nav>
   <div class="nav-actions">
@@ -46,7 +46,7 @@
       <a class="btn btn-gold btn-sm" href="/register">شروع کنید</a>
     </div>
     <div id="auth-nav-user" class="nav-auth" hidden>
-      <a class="btn btn-gold btn-sm" href="/chat"><span id="nav-username-text"></span></a>
+      <a class="btn btn-gold btn-sm" href="/tutor"><span id="nav-username-text"></span></a>
     </div>
     <button class="nav-toggle" type="button" aria-label="منو" aria-expanded="false">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
@@ -67,18 +67,14 @@
 
     <div class="hero-copy">
       <h1 class="hero-title"><span class="line"><span>بیاموزید،</span></span><span class="line"><span>بی‌مرز</span></span></h1>
-      <p class="hero-sub">همراه هوشمند شما برای درک عمیق‌تر، به زبان دری و فراتر از آن.</p>
+      <p class="hero-sub">استاد شخصی شما با تختهٔ زنده: هر موضوعی را به زبان دری بیاموزید، با سرعت خودتان.</p>
       <div class="hero-cta">
-        <a class="btn btn-gold" href="/chat">شروع گفتگو</a>
-        <a class="btn btn-ghost" href="#chat">آشنایی با خیام</a>
+        <a class="btn btn-gold" href="/tutor">شروع اولین صنف</a>
+        <a class="btn btn-ghost" href="/tutor?sample=1">دیدن یک صنف نمونه</a>
       </div>
     </div>
 
     <div class="hero-features">
-      <a class="hf" href="/chat">
-        <span class="hf-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 0 1-11.6 7.1L4 20l1-4.2A8 8 0 1 1 20 12Z"/><path d="M9 11h6M9 14.5h3.5"/></svg></span>
-        <b>گفتگوی هوشمند</b><small>پرسش و پاسخ فوری</small>
-      </a>
       <a class="hf" href="/tutor">
         <span class="hf-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m2.5 9 9.5-4.5L21.5 9 12 13.5 2.5 9Z"/><path d="M6.5 11.2v4.3c0 1.2 2.5 2.6 5.5 2.6s5.5-1.4 5.5-2.6v-4.3M21.5 9v5"/></svg></span>
         <b>استاد شخصی</b><small>مسیر یادگیری شما</small>
@@ -91,32 +87,10 @@
         <span class="hf-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span>
         <b>پیشرفت شما</b><small>آزمون و پیگیری</small>
       </a>
-    </div>
-  </section>
-
-  <!-- ─── chat ─── -->
-  <section class="section sec-chat" id="chat">
-    <div class="container split">
-      <div>
-        <h2 class="s-title" data-reveal="wipe">از هر چیز بپرسید، به زبان خودتان</h2>
-        <p class="s-lead" data-reveal="rise" style="--d:120ms">شعر، ریاضی، تاریخ، آماده‌گی کانکور یا نوشتن یک نامهٔ رسمی. خیام ساده و روان پاسخ می‌دهد و هر جا لازم باشد قدم‌به‌قدم توضیح می‌دهد.</p>
-        <div class="prompt-chips" data-reveal="rise" style="--d:240ms">
-          <a class="chip" href="/chat?q=یک%20رباعی%20خیام%20را%20برایم%20معنی%20کن">رباعیات خیام</a>
-          <a class="chip" href="/chat?q=این%20مسئلهٔ%20ریاضی%20را%20قدم‌به‌قدم%20حل%20کن">مسئلهٔ ریاضی</a>
-          <a class="chip" href="/chat?q=تاریخ%20افغانستان%20را%20از%20کجا%20شروع%20کنم؟">تاریخ افغانستان</a>
-          <a class="chip" href="/chat?q=برای%20کانکور%20چطور%20آماده%20شوم؟">آماده‌گی کانکور</a>
-        </div>
-      </div>
-      <div data-reveal="scale">
-        <div class="paper-card" id="demo"
-             data-me="سلام خیام! می‌خواهم دربارهٔ تاریخ افغانستان بیاموزم. از کجا شروع کنم؟"
-             data-ai="سلام! بهتر است از دورهٔ باستان آغاز کنیم: باختر، آریانا و راه ابریشم. بعد به دورهٔ اسلامی، غزنویان و غوریان می‌رسیم و در پایان به افغانستان نو. کدام دوره برایتان جالب‌تر است؟">
-          <div class="paper-bar"><svg class="logo-mark"><use href="#mark"/></svg> گفتگوی تازه</div>
-          <div class="bubble me" style="visibility:hidden"><span class="t"></span></div>
-          <div class="typing-row" style="display:none"><span class="typing"><i></i><i></i><i></i></span></div>
-          <div class="bubble ai" style="visibility:hidden"><span class="t"></span></div>
-        </div>
-      </div>
+      <a class="hf" href="/chat">
+        <span class="hf-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 0 1-11.6 7.1L4 20l1-4.2A8 8 0 1 1 20 12Z"/><path d="M9 11h6M9 14.5h3.5"/></svg></span>
+        <b>گفتگوی آزاد</b><small>برای تفریح و کار هر روز</small>
+      </a>
     </div>
   </section>
 
@@ -136,9 +110,15 @@
         </div>
       </div>
       <div>
-        <h2 class="s-title" data-reveal="wipe">صنف درس شما، هر موضوعی که بخواهید</h2>
-        <p class="s-lead" data-reveal="rise" style="--d:120ms">بگویید چه می‌خواهید یاد بگیرید. خیام درس‌ها را مرحله‌به‌مرحله می‌چیند و یکی‌یکی روی تخته آموزش می‌دهد. گفتگوی هر درس جداگانه ذخیره می‌شود.</p>
-        <p class="board-note" data-reveal="rise" style="--d:220ms">نوشتن، کشیدن و رسم نمودار روی تخته <span class="tag-soon">به‌زودی</span></p>
+        <h2 class="s-title" data-reveal="wipe">یک استاد، فقط برای شما</h2>
+        <p class="s-lead" data-reveal="rise" style="--d:120ms">بگویید چه می‌خواهید یاد بگیرید. استاد درس را مرحله‌به‌مرحله می‌چیند، روی تخته می‌نویسد و می‌کشد، سؤال می‌پرسد و هر جا نفهمیدید، از راه دیگری توضیح می‌دهد.</p>
+        <div class="prompt-chips" data-reveal="rise" style="--d:220ms">
+          <a class="chip" href="/tutor?say=می‌خواهم%20برای%20کانکور%20آماده%20شوم">آماده‌گی کانکور</a>
+          <a class="chip" href="/tutor?say=می‌خواهم%20کسرها%20را%20از%20اول%20یاد%20بگیرم">کسرها</a>
+          <a class="chip" href="/tutor?say=می‌خواهم%20زبان%20انگلیسی%20یاد%20بگیرم">زبان انگلیسی</a>
+          <a class="chip" href="/tutor?say=می‌خواهم%20برنامه‌نویسی%20را%20شروع%20کنم">برنامه‌نویسی</a>
+          <a class="chip" href="/tutor?say=می‌خواهم%20بدانم%20قلب%20انسان%20چطور%20کار%20می‌کند">قلب انسان</a>
+        </div>
         <div style="margin-top:28px;--d:300ms" data-reveal="rise"><a class="btn btn-gold" href="/tutor">وارد صنف شوید</a></div>
       </div>
     </div>
@@ -148,15 +128,41 @@
   <section class="section sec-voice" id="voice">
     <div class="container split">
       <div>
-        <h2 class="s-title" data-reveal="wipe">با صدای خود گپ بزنید</h2>
-        <p class="s-lead" data-reveal="rise" style="--d:120ms">بپرسید، گوش کنید و دوباره بپرسید، بدون تایپ کردن. متن گفتگو همزمان با صدا نوشته می‌شود تا هر چیز را بخوانید و مرور کنید.</p>
-        <div style="margin-top:28px;--d:240ms" data-reveal="rise"><a class="btn btn-ghost" href="/chat">امتحان در گفتگو</a></div>
+        <h2 class="s-title" data-reveal="wipe">با استاد گپ بزنید</h2>
+        <p class="s-lead" data-reveal="rise" style="--d:120ms">استاد با صدا درس می‌دهد و شما هر وقت خواستید، حرفش را قطع کنید و بپرسید؛ درست مثل صنف واقعی. درس‌ها ذخیره می‌شوند و فردا از همان‌جا ادامه می‌دهید.</p>
+        <div style="margin-top:28px;--d:240ms" data-reveal="rise"><a class="btn btn-gold" href="/tutor">شروع اولین صنف</a></div>
       </div>
       <div data-reveal="scale">
         <div class="voice-orb" aria-hidden="true"><div class="eq">
           <i style="--i:0"></i><i style="--i:1"></i><i style="--i:2"></i><i style="--i:3"></i><i style="--i:4"></i><i style="--i:5"></i><i style="--i:6"></i><i style="--i:7"></i><i style="--i:8"></i><i style="--i:9"></i><i style="--i:10"></i>
         </div></div>
-        <p class="live-caption"><span id="live-text" data-lines="سلام، می‌خواهم تلفظ یک واژه را تمرین کنم|بیایید درس امروز را با یک مثال شروع کنیم|عالی بود! حالا همین جمله را یک بار دیگر بگویید"></span><span class="caret"></span></p>
+        <p class="live-caption"><span id="live-text" data-lines="بیایید درس امروز را با یک مثال شروع کنیم|استاد، این قسمت را نفهمیدم|خوب پرسیدید! بیایید از راه دیگری ببینیم"></span><span class="caret"></span></p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ─── chat ─── -->
+  <section class="section sec-chat" id="chat">
+    <div class="container split">
+      <div>
+        <h2 class="s-title" data-reveal="wipe">و بعد از درس، گفتگوی آزاد</h2>
+        <p class="s-lead" data-reveal="rise" style="--d:120ms">برای ساعت تفریح و کارهای هر روز: شعر بخوانید، تصویر بسازید، نامه بنویسید یا فقط قصه کنید.</p>
+        <div class="prompt-chips" data-reveal="rise" style="--d:240ms">
+          <a class="chip" href="/chat?q=یک%20چیستان%20سخت%20برایم%20بگو">یک چیستان</a>
+          <a class="chip" href="/chat?q=یک%20رباعی%20خیام%20را%20برایم%20معنی%20کن">رباعیات خیام</a>
+          <a class="chip" href="/chat?q=یک%20تصویر%20از%20بند%20امیر%20در%20خزان%20بساز">ساختن تصویر</a>
+          <a class="chip" href="/chat?q=یک%20قصهٔ%20کوتاه%20و%20خنده‌دار%20بگو">قصهٔ خنده‌دار</a>
+        </div>
+      </div>
+      <div data-reveal="scale">
+        <div class="paper-card" id="demo"
+             data-me="درس تمام شد! یک چیستان برایم بگو."
+             data-ai="خسته نباشید! این را پیدا کنید: آن چیست که هرچه از آن بردارید، بزرگ‌تر می‌شود؟ اگر ماندید، بگویید «راهنمایی».">
+          <div class="paper-bar"><svg class="logo-mark"><use href="#mark"/></svg> گفتگوی تازه</div>
+          <div class="bubble me" style="visibility:hidden"><span class="t"></span></div>
+          <div class="typing-row" style="display:none"><span class="typing"><i></i><i></i><i></i></span></div>
+          <div class="bubble ai" style="visibility:hidden"><span class="t"></span></div>
+        </div>
       </div>
     </div>
   </section>
@@ -165,7 +171,7 @@
   <section class="section sec-end">
     <div class="bg" aria-hidden="true"><img src="/static/img/hero-wide.webp" alt="" loading="lazy" decoding="async"></div>
     <div class="container">
-      <h2 class="s-title" data-reveal="wipe">امروز اولین پرسش خود را بپرسید</h2>
+      <h2 class="s-title" data-reveal="wipe">اولین صنف خود را امروز شروع کنید</h2>
       <div class="hero-cta" data-reveal="rise" style="--d:160ms">
         <a class="btn btn-gold" href="/register">ساخت حساب رایگان</a>
         <a class="btn btn-ghost" href="/pricing">دیدن قیمت‌ها</a>
@@ -178,7 +184,7 @@
   <div class="foot-in">
     <a class="logo" href="/"><svg class="logo-mark"><use href="#mark"/></svg><span class="logo-text">خیام</span></a>
     <nav class="foot-links" aria-label="پیوندها">
-      <a href="/chat">گفتگو</a><a href="/tutor">استاد</a><a href="/pricing">قیمت‌ها</a><a href="/login">ورود</a><a href="/register">ثبت‌نام</a><a href="/terms">شرایط استفاده</a><a href="/privacy">حریم خصوصی</a>
+      <a href="/tutor">استاد</a><a href="/chat">گفتگو</a><a href="/pricing">قیمت‌ها</a><a href="/login">ورود</a><a href="/register">ثبت‌نام</a><a href="/terms">شرایط استفاده</a><a href="/privacy">حریم خصوصی</a>
     </nav>
     <p class="foot-copy">© ۲۰۲۶ خیام. برای ما، در سراسر جهان.</p>
   </div>

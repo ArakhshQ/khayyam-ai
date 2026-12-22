@@ -1162,18 +1162,24 @@ def read_uploaded_file(raw, filename, user_id, plan):
         return text, None
     return (text, None) if not why else ('', FILE_ERRORS.get(why, FILE_ERRORS['broken']))
 
+def _next_page():
+    """Where to go after signing in: the page they came from when it is one of ours, else the class page (the main product)."""
+    n = str(request.args.get('next') or '')
+    return n if re.fullmatch(r'/(chat|tutor|profile|pricing)(/\d{1,9})?', n) else '/tutor'
+
+
 # ── AUTH ROUTES ──
 @app.route("/register")
 def register_page():
     if current_user.is_authenticated:
-        return redirect(url_for('chat_page') if current_user.email_verified else url_for('check_email_page'))
+        return redirect(_next_page() if current_user.email_verified else url_for('check_email_page'))
     return render_template("register.html")
 
 @app.route("/login")
 def login_page():
     if current_user.is_authenticated:
-        return redirect(url_for('chat_page') if current_user.email_verified else url_for('check_email_page'))
-    return render_template("login.html")
+        return redirect(_next_page() if current_user.email_verified else url_for('check_email_page'))
+    return render_template("login.html", next_page=_next_page())
 
 @app.route("/logout")
 @login_required
@@ -1193,7 +1199,7 @@ def robots_txt():
 
 @app.route("/sitemap.xml")
 def sitemap_xml():
-    urls = "".join("<url><loc>%s%s</loc></url>" % (site_url(), p) for p in ("/", "/chat", "/tutor", "/pricing", "/register", "/terms", "/privacy"))
+    urls = "".join("<url><loc>%s%s</loc></url>" % (site_url(), p) for p in ("/", "/tutor", "/chat", "/pricing", "/register", "/terms", "/privacy"))
     return Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">%s</urlset>' % urls, mimetype="application/xml")
 
 
@@ -1465,7 +1471,7 @@ def _send_plan_email(user_id, event, kind, plan, expires_iso):
     if event == 'granted':
         send_card_email(user.email, 'پلان شما فعال شد | Your Khayyam plan is active',
             'پلان شما فعال شد', f'پلان {name} برای حساب شما فعال شد. از همراهی شما سپاسگزاریم.',
-            [f'اعتبار تا: {_fmt_date(expires)}'], 'رفتن به خیام', site_url() + '/chat')
+            [f'اعتبار تا: {_fmt_date(expires)}'], 'رفتن به خیام', site_url() + ('/chat' if kind == 'chat' else '/tutor'))
     elif event == 'expired':
         send_card_email(user.email, 'پلان شما به پایان رسید | Your Khayyam plan has ended',
             'پلان شما به پایان رسید',
@@ -1976,7 +1982,7 @@ def healthz():
 @admin_required
 def admin_health():
     """Admin: is monitoring wired up, today's spend against the limit, and the latest server errors."""
-    limit = float(os.getenv('GLOBAL_DAILY_USD_LIMIT', '100') or 0)
+    limit = float(os.getenv('GLOBAL_DAILY_USD_LIMIT', metering_mod.GLOBAL_DAILY_USD_LIMIT) or 0)
     try:
         spend = round(global_spend_today_micro(db) / 1e6, 2)
     except Exception:
@@ -4170,7 +4176,7 @@ def _voice_snapshot_locked(uid,now,pool='tutor'):
       'usd_cap':usd_cap,'usd_used':round(usd_used,4),'usd_left':round(usd_left,4),
       'usd_day_cap':day_cap,'usd_day_left':None if day_left is None else round(day_left,4),'cost_check_ok':cost_ok,
       'week':None if week is None else {'n':week['week'],'pct_used':week['pct_used'],'resets_at':week['resets_at'],
-             'left_usd':round(week['left']/1e6,4),'limit_usd':round(week['limit']/1e6,4),'can_borrow':week['can_borrow'],
+             'monthly':bool(week.get('monthly')),'left_usd':round(week['left']/1e6,4),'limit_usd':round(week['limit']/1e6,4),'can_borrow':week['can_borrow'],
              'borrowed':week['borrowed']>0,'next_week_pct':0 if not week['base'] else int(round(week['next_limit']*100.0/week['base']))},
       'limit_seconds':profile['daily'],'monthly_limit_seconds':profile['monthly'],
       'used_seconds':used_day,'monthly_used_seconds':used_month,

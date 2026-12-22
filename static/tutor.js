@@ -510,10 +510,19 @@
     if (on) { h.textContent = title; p.innerHTML = text; box.classList.add('prep'); }
     else { h.textContent = 'به صنف خیام خوش آمدید'; p.innerHTML = 'هر چیزی که می‌خواهید بیاموزید را بگویید.<br>استاد درس را روی همین تخته می‌نویسد و می‌کشد و برایتان توضیح می‌دهد.'; box.classList.remove('prep'); }
   }
+  /* What the visitor wanted to learn is kept (on this device, two days) while they make an account, and waits in the box when they come back. */
+  var signedIn = false;
+  function keepAsk(t) { try { t ? localStorage.setItem('khy_ask', JSON.stringify({ t: String(t).slice(0, 300), at: Date.now() })) : localStorage.removeItem('khy_ask'); } catch (e) {} }
+  function keptAsk() { try { var k = JSON.parse(localStorage.getItem('khy_ask') || 'null'); return k && k.t && Date.now() - k.at < 172800000 ? String(k.t) : ''; } catch (e) { return ''; } }
+  function putAsk(t) { var i = $('user-input'); if (!t || i.value) return; i.value = t; i.dispatchEvent(new Event('input')); if (isMobile()) showPane('chat'); else i.focus(); }
   function loginNotice() {
-    addMessage('ai', 'برای شروع صنف باید وارد حساب‌تان شوید.', linkRow('ورود', function () { location.href = '/login'; }));
+    var row = linkRow('ساخت حساب رایگان', function () { location.href = '/register'; }, 'two-links');
+    showPane('chat');
+    row.appendChild(linkRow('ورود', function () { location.href = '/login'; }).firstChild);
+    addMessage('ai', 'یک قدم مانده! برای شروع صنف یک حساب رایگان بسازید؛ موضوع شما را نگه می‌داریم.', row);
   }
   function startClass(text, classic, echoed) {
+    keepAsk(signedIn ? '' : text);
     if (liveWanted && !classic && !voiceOut) { startLiveClass(text); return; }
     var start = document.querySelector('.class-start'); if (start) start.remove();
     if (!echoed) addMessage('user', text);                       // (already shown when it was first sent for a voice class)
@@ -1452,7 +1461,7 @@
         if (q.usd_day_cap && q.usd_day_left != null && q.usd_day_left <= 0) pct = 100;
         $('ps-voice-t').textContent = faNum(pct) + '٪';
         el.className = 'ps-voice' + (pct >= 90 ? ' low' : pct >= 70 ? ' mid' : '');
-        title = 'صدای این هفته: ' + faNum(pct) + '٪ استفاده شده' + (wk.resets_at ? '؛ تازه می‌شود: ' + weekDay(wk.resets_at) : '');
+        title = (wk.monthly ? 'صدای این ماه: ' : 'صدای این هفته: ') + faNum(pct) + '٪ استفاده شده' + (wk.resets_at ? '؛ تازه می‌شود: ' + weekDay(wk.resets_at) : '');
       } else {
         var left = q.usd_left, cap = q.usd_cap, label = 'این ماه';
         if (q.usd_day_cap && q.usd_day_left != null && q.usd_day_left < q.usd_left) { left = q.usd_day_left; cap = q.usd_day_cap; label = 'امروز'; }
@@ -1472,8 +1481,8 @@
   // the student taps the chip: what the week looks like, in words
   window.showVoiceWeek = function () {
     var q = lastQuota, wk = q && q.week; if (!wk) return;
-    var t = 'صدای این هفته: ' + faNum(wk.pct_used || 0) + '٪ استفاده شده.' + (wk.resets_at ? ' سهمیهٔ تازه: ' + weekDay(wk.resets_at) + '.' : '') +
-      '\nسهمیهٔ صدای هر ماه به چهار هفته تقسیم شده است.' + (wk.borrowed ? ' این هفته از سهمیهٔ هفتهٔ بعد هم استفاده کرده‌اید.' : '');
+    var t = (wk.monthly ? 'صدای این ماه: ' : 'صدای این هفته: ') + faNum(wk.pct_used || 0) + '٪ استفاده شده.' + (wk.resets_at ? ' سهمیهٔ تازه: ' + weekDay(wk.resets_at) + '.' : '') +
+      (wk.monthly ? '\nوقتی صدا تمام شد، صنف با نوشتن ادامه پیدا می‌کند.' : '\nسهمیهٔ صدای هر ماه به چهار هفته تقسیم شده است.') + (wk.borrowed ? ' این هفته از سهمیهٔ هفتهٔ بعد هم استفاده کرده‌اید.' : '');
     if (!offerBorrow(q, null, t)) addMessage('ai', t);
     showPane('chat');
   };
@@ -1555,8 +1564,14 @@
   if (isMobile()) showPane('chat');
   loadMe(); loadVoice();
 
+  var Q = new URLSearchParams(location.search), wants = (Q.get('say') || '').trim().slice(0, 300);
+  if (wants) { keepAsk(wants); putAsk(wants); }
+  if (Q.get('sample')) window.loadSample();
+  if (wants || Q.get('sample')) try { history.replaceState(null, '', '/tutor'); } catch (e) {}
   fetch('/api/me').then(function (r) { return r.json(); }).then(function (d) {
     if (!d || !d.logged_in) return;
+    signedIn = true;
+    if (!/^\/tutor\/\d/.test(location.pathname)) putAsk(keptAsk());
     if (window.KhyPersona) window.KhyPersona.maybeAsk(d);
     $('auth-buttons').style.display = 'none';
     var menu = $('user-menu'); menu.style.display = 'flex';

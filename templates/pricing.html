@@ -7,10 +7,10 @@
   <meta name="theme-color" content="#0a2b23">
   <script src="/static/main.js?v=20261222"></script>
   <title>پلان‌ها — خیام</title>
-  <meta name="description" content="پلان مناسب خود را برای گفتگو و استاد خیام انتخاب کنید.">
+  <meta name="description" content="پلان مناسب خود را برای صنف با استاد خیام و گفتگوی آزاد انتخاب کنید.">
   <link rel="canonical" href="{{ public_url }}/pricing">
   <meta property="og:type" content="website"><meta property="og:site_name" content="خیام"><meta property="og:locale" content="fa_AF">
-  <meta property="og:title" content="پلان‌های خیام"><meta property="og:description" content="پلان مناسب خود را برای گفتگو و استاد خیام انتخاب کنید.">
+  <meta property="og:title" content="پلان‌های خیام"><meta property="og:description" content="پلان مناسب خود را برای صنف با استاد خیام و گفتگوی آزاد انتخاب کنید.">
   <meta property="og:url" content="{{ public_url }}/pricing"><meta property="og:image" content="{{ public_url }}/static/img/og.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="preload" href="/static/fonts/vazirmatn-var.woff2" as="font" type="font/woff2" crossorigin>
@@ -24,8 +24,8 @@
   <div class="lt-wrap lt-nav-in">
     <a href="/" class="logo" aria-label="خیام"><svg class="logo-mark" viewBox="0 0 40 40" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M8 34V19C8 10.5 13 6 20 6s12 4.5 12 13v15"/><path d="M14 34V21c0-4 2.5-6.5 6-6.5s6 2.5 6 6.5v13"/><path d="M6 34h28"/></g></svg><span class="logo-text">خیام</span></a>
     <nav class="lt-links" aria-label="بخش‌ها">
-      <a class="lt-link" href="/chat">گفتگو</a>
       <a class="lt-link" href="/tutor">استاد</a>
+      <a class="lt-link" href="/chat">گفتگو</a>
       <a class="lt-link active" href="/pricing" aria-current="page">پلان‌ها</a>
     </nav>
     <div class="lt-auth" id="auth-nav">
@@ -40,15 +40,15 @@
     <h1>هر سطحی که باشید،<br><em>پلانی برای شما داریم</em></h1>
     <p>از رایگان شروع کنید و هر وقت خواستید ارتقا دهید.</p>
     <div class="pr-tabs" role="tablist">
-      <button class="pr-tab active" role="tab" onclick="switchTab('general', this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 0 1-11.6 7.1L4 20l1-4.2A8 8 0 1 1 20 12Z"/></svg>گفتگوی عمومی</button>
-      <button class="pr-tab" role="tab" onclick="switchTab('tutor', this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m2.5 9 9.5-4.5L21.5 9 12 13.5 2.5 9Z"/><path d="M6.5 11.2v4.3c0 1.2 2.5 2.6 5.5 2.6s5.5-1.4 5.5-2.6v-4.3"/></svg>استاد خیام</button>
+      <button class="pr-tab active" aria-selected="true" id="pt-tutor" role="tab" onclick="switchTab('tutor')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m2.5 9 9.5-4.5L21.5 9 12 13.5 2.5 9Z"/><path d="M6.5 11.2v4.3c0 1.2 2.5 2.6 5.5 2.6s5.5-1.4 5.5-2.6v-4.3"/></svg>استاد خیام</button>
+      <button class="pr-tab" aria-selected="false" id="pt-general" role="tab" onclick="switchTab('general')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 0 1-11.6 7.1L4 20l1-4.2A8 8 0 1 1 20 12Z"/></svg>گفتگوی آزاد</button>
     </div>
   </div>
 </section>
 
 <main class="lt-wrap pr-body">
 
-  <div id="tab-general">
+  <div id="tab-general" style="display:none">
     <div class="plans">
       <article class="pc t-free" style="--w:35%">
         
@@ -105,7 +105,7 @@
     </div>
   </div>
 
-  <div id="tab-tutor" style="display:none">
+  <div id="tab-tutor">
     <div class="plans two">
       <article class="pc t-free" style="--w:45%">
         
@@ -135,7 +135,7 @@
       </article>
     </div>
     <div class="pr-tutor-note">پلان استاد حرفه‌ای فقط برای بخش تدریس است و جدا از پلان‌های گفتگو حساب می‌شود.<br>
-        برای امکانات بیشتر در گفتگوی عمومی، یکی از پلان‌های گفتگو را هم انتخاب کنید.</div>
+        برای امکانات بیشتر در گفتگوی آزاد، یکی از پلان‌های گفتگو را هم انتخاب کنید.</div>
   </div>
 
   <section class="pr-section">
@@ -143,7 +143,7 @@
     <div class="faq">
     <details open><summary>تفاوت پلان‌ها در چیست؟</summary><div class="faq-a">هر پلان بالاتر پاسخ‌های دقیق‌تر، سریع‌تر و عمیق‌تری ارائه می‌دهد و امکانات بیشتری مثل ساختن تصویر، تصاویر با کیفیت بالا، جستجوی وب و ساختن فایل را باز می‌کند.</div></details>
     <details><summary>وقتی سهمیه‌ام تمام شد چه می‌شود؟</summary><div class="faq-a">سهمیهٔ هر ماه به چهار هفته تقسیم می‌شود تا در چند روز اول تمام نشود؛ هرچه در یک هفته استفاده نکنید، در هفتهٔ بعد هم دارید. اگر سهمیهٔ گفتگوی این هفته تمام شد، گفتگو قطع نمی‌شود: تا آخر هفته یک مدل سبک‌تر جواب می‌دهد، و پیامی می‌گوید از کدام روز سهمیهٔ کامل دوباره باز می‌شود. برای جواب‌های قوی‌تر می‌توانید به پلان بالاتر ارتقا دهید. گفتگوهای قبلی همیشه ذخیره هستند.</div></details>
-    <details><summary>سهمیهٔ صدا چطور حساب می‌شود؟</summary><div class="faq-a">صحبت زنده (در صنف و در گفتگو) سهمیهٔ ماهانه دارد که به چهار هفته تقسیم می‌شود: هر هفته یک‌چهارم آن را دارید و کنار نشانهٔ میکروفون می‌بینید چند درصدش استفاده شده است. اگر سهمیهٔ یک هفته زودتر تمام شد، می‌توانید نیمی از سهمیهٔ هفتهٔ بعد را همان وقت استفاده کنید. صنف‌ها کوتاه و دقیق‌اند؛ اگر درسی طولانی شود، استاد آن را در یک صنف تازه درست از همان‌جا ادامه می‌دهد.</div></details>
+    <details><summary>سهمیهٔ صدا چطور حساب می‌شود؟</summary><div class="faq-a">صحبت زنده (در صنف و در گفتگو) سهمیهٔ ماهانه دارد که به چهار هفته تقسیم می‌شود: هر هفته یک‌چهارم آن را دارید و کنار نشانهٔ میکروفون می‌بینید چند درصدش استفاده شده است. اگر سهمیهٔ یک هفته زودتر تمام شد، می‌توانید نیمی از سهمیهٔ هفتهٔ بعد را همان وقت استفاده کنید. در پلان رایگان، صدای صنف به هفته‌ها تقسیم نمی‌شود و یک‌جا در اختیار شماست. صنف‌ها کوتاه و دقیق‌اند؛ اگر درسی طولانی شود، استاد آن را در یک صنف تازه درست از همان‌جا ادامه می‌دهد.</div></details>
     <details><summary>آیا می‌توانم پلان را تغییر دهم؟</summary><div class="faq-a">بله. در هر زمان می‌توانید پلان خود را ارتقا یا تغییر دهید. با ما تماس بگیرید.</div></details>
     <details><summary>پلان استاد با پلان چت فرق دارد؟</summary><div class="faq-a">بله. پلان استاد فقط برای بخش تدریس است و با پلان چت جداگانه است. هر کدام جداگانه حساب می‌شوند.</div></details>
     <details><summary>چطور پرداخت کنم؟</summary><div class="faq-a">در حال حاضر پرداخت از طریق تماس مستقیم انجام می‌شود. روی دکمه خرید کلیک کنید.</div></details>
@@ -164,10 +164,10 @@
       <div class="row">
         <div><label for="call-plan">پلان</label>
           <select id="call-plan">
+            <option value="tutor_pro">استاد حرفه‌ای — $59</option>
             <option value="basic">ابتدایی — $15</option>
             <option value="pro">حرفه‌ای — $30</option>
             <option value="premium">پریمیوم — $60</option>
-            <option value="tutor_pro">استاد حرفه‌ای — $59</option>
           </select></div>
         <div><label for="call-months">مدت</label>
           <select id="call-months">
@@ -186,16 +186,15 @@
 <nav class="bottom-nav">
   <div class="bottom-nav-inner">
     <a href="/" class="bottom-tab"><span class="tab-icon"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11 12 4l8 7v8.500a.5.5 0 0 1-.5.500H15v-5.500H9V20H4.500a.5.5 0 0 1-.5-.5V11Z"/></g></svg></span><span class="tab-label">خانه</span></a>
-    <a href="/chat" class="bottom-tab"><span class="tab-icon"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 0 1-11.600 7.100L4 20l1-4.200A8 8 0 1 1 20 12Z"/></g></svg></span><span class="tab-label">چت</span></a>
-    <a href="/tutor" class="bottom-tab"><span class="tab-icon"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m2.500 9 9.500-4.500L21.500 9 12 13.500 2.500 9Z"/><path d="M6.500 11.200v4.300c0 1.200 2.500 2.600 5.500 2.600s5.500-1.400 5.500-2.600v-4.300"/></g></svg></span><span class="tab-label">بیاموز</span></a>
+    <a href="/tutor" class="bottom-tab"><span class="tab-icon"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m2.500 9 9.500-4.500L21.500 9 12 13.500 2.500 9Z"/><path d="M6.500 11.200v4.300c0 1.200 2.500 2.600 5.500 2.600s5.500-1.400 5.500-2.600v-4.300"/></g></svg></span><span class="tab-label">استاد</span></a>
+    <a href="/chat" class="bottom-tab"><span class="tab-icon"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 0 1-11.600 7.100L4 20l1-4.200A8 8 0 1 1 20 12Z"/></g></svg></span><span class="tab-label">گفتگو</span></a>
     <a href="/profile" class="bottom-tab"><span class="tab-icon"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8.500" r="3.600"/><path d="M4.500 20c.9-3.600 3.900-5.500 7.500-5.500s6.600 1.900 7.500 5.500"/></g></svg></span><span class="tab-label">پروفایل</span></a>
   </div>
 </nav>
 
 <script>
-  function switchTab(tab, el) {
-    document.querySelectorAll('.plan-tab').forEach(t => t.classList.remove('active'));
-    el.classList.add('active');
+  function switchTab(tab) {
+    document.querySelectorAll('.pr-tab').forEach(t => { const on = t.id === 'pt-' + tab; t.classList.toggle('active', on); t.setAttribute('aria-selected', on); });
     document.getElementById('tab-general').style.display = tab === 'general' ? 'block' : 'none';
     document.getElementById('tab-tutor').style.display   = tab === 'tutor'   ? 'block' : 'none';
     reveal();
@@ -253,7 +252,7 @@
       document.querySelectorAll('.pc').forEach(function (c) { if (c.offsetParent) c.classList.add('in'); });
     }, 60); });
   }
-  reveal();
+  if (new URLSearchParams(location.search).get('tab') === 'chat') switchTab('general'); else reveal();
   checkAuth();
 </script>
 </body>

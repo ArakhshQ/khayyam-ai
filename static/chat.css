@@ -268,3 +268,9 @@ body.app { overflow: hidden; background: var(--paper); color: var(--ink); displa
 .code-copy:hover, .code-copy:focus-visible { opacity: 1; }
 .tex { unicode-bidi: isolate; }
 .tex-b { display: block; overflow-x: auto; overflow-y: hidden; padding: 4px 0; text-align: center; }
+
+.to-class { display: flex; align-items: center; gap: 13px; margin: 22px auto 0; max-width: 460px; padding: 13px 17px; border-radius: 16px; background: var(--emerald); color: #fbf7ec; text-align: start; text-decoration: none; font-size: 13.5px; line-height: 1.8; }
+.to-class svg { width: 26px; height: 26px; flex: none; color: var(--gold-hi); }
+.to-class b { display: block; font-size: 14.5px; }
+.to-class:hover { background: var(--emerald-hi); }
+.to-class:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }

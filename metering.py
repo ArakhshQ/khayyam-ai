@@ -67,9 +67,11 @@ def voice_usd_cap(plan):
 # For the four chat plans the old single amount (VOICE_USD_CAPS) is split between the two, so the most a user can cost is
 # the same as before; Tutor Pro ($59 since Dec 2026) keeps its whole $30 for classes ($7.50 a week). Override one plan with TUTOR_VOICE_USD_CAPS_JSON,
 # CHAT_VOICE_USD_CAPS_JSON or CHAT_VOICE_USD_DAILY_CAPS_JSON, e.g. {"pro": 5}.
-TUTOR_VOICE_USD_CAPS = {'free': .40, 'basic': 1.50, 'pro': 4.0, 'premium': 6.0, 'tutor_pro': 30.0}
-CHAT_VOICE_USD_CAPS = {'free': .60, 'basic': 2.50, 'pro': 6.0, 'premium': 9.0}
-CHAT_VOICE_USD_DAILY_CAPS = {'free': .15, 'basic': .50, 'pro': 1.20, 'premium': 1.80}
+# Free (Dec 2026, the tutor is the main product): most of the free voice is for classes, and it is NOT cut into weeks, so the first free
+# class is a real lesson. The sum of the two is still $1.00 a month.
+TUTOR_VOICE_USD_CAPS = {'free': .80, 'basic': 1.50, 'pro': 4.0, 'premium': 6.0, 'tutor_pro': 30.0}
+CHAT_VOICE_USD_CAPS = {'free': .20, 'basic': 2.50, 'pro': 6.0, 'premium': 9.0}
+CHAT_VOICE_USD_DAILY_CAPS = {'free': .10, 'basic': .50, 'pro': 1.20, 'premium': 1.80}
 VOICE_POOLS = ('tutor', 'chat')
 
 
@@ -159,7 +161,7 @@ TOKEN_RATES = {
 # paid API money for the rest of the UTC day once everyone together has spent this much. It protects the
 # bill, not one user. GLOBAL_DAILY_USD_LIMIT=0 switches it off (do not).
 # =============================================================================================
-GLOBAL_DAILY_USD_LIMIT = float(os.getenv('GLOBAL_DAILY_USD_LIMIT', '100'))
+GLOBAL_DAILY_USD_LIMIT = float(os.getenv('GLOBAL_DAILY_USD_LIMIT', '15'))
 _BREAKER = {'at': 0.0, 'micro': 0}
 
 
@@ -978,6 +980,16 @@ def voice_week_status(db, uid, plan, now=None):
     """This week's voice allowance for one student, in micro-USD:
     {'week','limit','used','left','pct_used','resets_at','borrowed','can_borrow','borrow_micro','next_limit','base'}"""
     now = now or utc_now()
+    if plan == 'free':                         # one amount for the whole month: a quarter of it would be too short for any lesson
+        first = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        nxt = first.replace(year=first.year + 1, month=1) if first.month == 12 else first.replace(month=first.month + 1)
+        limit = int(round(voice_pool_caps('tutor', plan)[0] * 1e6))
+        used = int(db.session.execute(text("SELECT COALESCE(SUM(micro),0) FROM voice_usage WHERE user_id=:u AND usage_day>=:a AND usage_day<:b AND mode='class'"),
+                                      {'u': uid, 'a': first.strftime('%Y-%m-%d'), 'b': nxt.strftime('%Y-%m-%d')}).scalar() or 0)
+        return {'week': voice_week_index(now) + 1, 'limit': limit, 'used': used, 'left': max(0, limit - used), 'monthly': True,
+                'pct_used': 100 if limit <= 0 else min(100, int(round(used * 100.0 / limit))),
+                'resets_at': int(nxt.replace(tzinfo=timezone.utc).timestamp()), 'borrowed': 0, 'can_borrow': False, 'borrow_micro': 0,
+                'next_limit': 0, 'base': limit}
     month, w, start, end, resets = voice_week_bounds(now)
     base = int(round(voice_pool_caps('tutor', plan)[0] * 1e6 / VOICE_WEEKS))      # class voice only (chat voice has its own daily limit)
     into = _borrowed(db, uid, month)

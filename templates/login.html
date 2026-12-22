@@ -107,7 +107,7 @@
         const data = await response.json();
 
         if (data.success) {
-          window.location.href = '/chat';
+          window.location.href = {{ next_page|tojson }};
           return;
         }
 
