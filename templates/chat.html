@@ -5,13 +5,19 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="csrf-token" content="{{ csrf_token() }}">
   <meta name="theme-color" content="#0a2b23">
-  <script src="/static/main.js?v=20261131"></script>
+  <script src="/static/main.js?v=20261222"></script>
   <script src="/static/personality.js?v=20261204"></script>
   <title>گفتگو — خیام</title>
+  <meta name="description" content="هر پرسشی دارید بپرسید: جواب، تصویر، فایل، جستجو و صدای زنده.">
+  <link rel="canonical" href="{{ public_url }}/chat">
+  <meta property="og:type" content="website"><meta property="og:site_name" content="خیام"><meta property="og:locale" content="fa_AF">
+  <meta property="og:title" content="گفتگو با خیام"><meta property="og:description" content="هر پرسشی دارید بپرسید: جواب، تصویر، فایل، جستجو و صدای زنده.">
+  <meta property="og:url" content="{{ public_url }}/chat"><meta property="og:image" content="{{ public_url }}/static/img/og.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="preload" href="/static/fonts/vazirmatn-var.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/khayyam.css?v=20261131">
-  <link rel="stylesheet" href="/static/chat.css?v=20261216">
+  <link rel="stylesheet" href="/static/chat.css?v=20261222">
   <link rel="stylesheet" href="/static/think_pick.css?v=20261216">
   <script src="/static/vendor/marked.min.js"></script>
   <script src="/static/vendor/purify.min.js"></script>
@@ -31,6 +37,8 @@
   <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
   <symbol id="i-trash" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4.5h6V7M6 7l1 13h10l1-13"/></g></symbol>
   <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="m4 20 1-4.200L16.500 4.300a1.800 1.800 0 0 1 2.500 0l.7.7a1.800 1.800 0 0 1 0 2.500L8.200 19 4 20Z"/></symbol>
+  <symbol id="i-again" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M19.500 12a7.500 7.500 0 1 1-2.200-5.300L20 9.400M20 4.500v4.900h-4.900"/></symbol>
   <symbol id="i-copy" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2.2"/><path d="M5 15V6.2C5 5.5 5.5 5 6.2 5H15"/></g></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-speaker" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6.5 9H3.5v6h3L11 19V5Z"/><path d="M15 9a4.2 4.2 0 0 1 0 6M17.8 6.5a8 8 0 0 1 0 11"/></g></symbol>
@@ -58,6 +66,7 @@
     </nav>
 
     <div class="side-label">گفتگوهای اخیر</div>
+    <input type="search" class="side-search" id="side-search" placeholder="جستجو در گفتگوها" aria-label="جستجو در نام گفتگوها" hidden>
     <div class="sidebar-list" id="sidebar-list">
       <div class="sidebar-empty" id="sidebar-empty">هنوز گفتگویی ندارید.<br>پرسش اول را بنویسید.</div>
     </div>
@@ -100,11 +109,11 @@
 
         <div class="upload-menu" id="upload-menu" role="menu">
           <button class="upload-item" type="button" role="menuitem" onclick="triggerFileInput('image-input')"><svg><use href="#i-image"/></svg>انتخاب تصویر</button>
-          <button class="upload-item" type="button" role="menuitem" onclick="triggerFileInput('doc-input')"><svg><use href="#i-doc"/></svg>انتخاب سند (PDF یا Word)</button>
+          <button class="upload-item" type="button" role="menuitem" onclick="triggerFileInput('doc-input')"><svg><use href="#i-doc"/></svg>انتخاب فایل (PDF، Word، Excel…)</button>
           <button class="upload-item" type="button" role="menuitem" onclick="triggerCamera()"><svg><use href="#i-camera"/></svg>عکس با دوربین</button>
         </div>
         <input type="file" id="image-input" accept="image/*" hidden onchange="handleFileSelect(this, 'image')">
-        <input type="file" id="doc-input" accept=".pdf,.doc,.docx,.txt" hidden onchange="handleFileSelect(this, 'document')">
+        <input type="file" id="doc-input" accept=".pdf,.docx,.xlsx,.pptx,.csv,.txt,.md,.json,.html,.py,.js,.java,.c,.cpp,.sql,.srt" hidden onchange="handleFileSelect(this, 'document')">
         <input type="file" id="camera-input" accept="image/*" capture="environment" hidden onchange="handleFileSelect(this, 'image')">
 
         <div class="input-box">
@@ -259,11 +268,16 @@
         item.innerHTML = `
           <span class="conv-title">${escapeHtml(conv.title)}</span>
           <span class="conv-date">${formatDate(conv.updated_at)}</span>
+          <button class="conv-delete conv-rename" type="button" title="تغییر نام" aria-label="تغییر نام گفتگو">${ICON('i-edit')}</button>
           <button class="conv-delete" type="button" onclick="deleteConv(event, ${conv.id})" title="حذف" aria-label="حذف گفتگو">${ICON('i-trash')}</button>
         `;
         item.addEventListener('click', () => loadConversation(conv.id));
+        item.querySelector('.conv-rename').addEventListener('click', e => { e.stopPropagation(); renameConv(item, conv); });
         list.appendChild(item);
       });
+      const box = document.getElementById('side-search');
+      box.hidden = convs.length < 8;
+      filterConvs();
     } catch (err) {
       list.innerHTML = '<div class="sidebar-empty">بارگذاری نشد. صفحه را تازه کنید.</div>';
     }
@@ -296,6 +310,35 @@
     }
   }
 
+  function filterConvs() {
+    const norm = t => String(t || '').toLowerCase().replace(/ي/g, 'ی').replace(/ك/g, 'ک').replace(/\u200c/g, ' ');
+    const q = norm(document.getElementById('side-search').value.trim());
+    document.querySelectorAll('#sidebar-list .conv-item').forEach(el => { el.style.display = !q || norm(el.querySelector('.conv-title').textContent).includes(q) ? '' : 'none'; });
+  }
+  document.getElementById('side-search').addEventListener('input', filterConvs);
+
+  function renameConv(item, conv) {
+    const span = item.querySelector('.conv-title');
+    const box = document.createElement('input');
+    box.className = 'conv-name-box'; box.value = conv.title; box.maxLength = 100; box.setAttribute('aria-label', 'نام تازهٔ گفتگو');
+    let done = false;
+    const finish = async save => {
+      if (done) return; done = true;
+      const title = box.value.trim();
+      box.replaceWith(span);
+      if (!save || !title || title === conv.title) return;
+      try {
+        const r = await fetch(`/api/conversations/${conv.id}/title`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title }) });
+        const d = await r.json(); if (!r.ok) throw new Error();
+        conv.title = d.title; span.textContent = d.title;
+      } catch (_) { toast('نام گفتگو عوض نشد. دوباره تلاش کنید.'); }
+    };
+    box.addEventListener('click', e => e.stopPropagation());
+    box.addEventListener('keydown', e => { if (e.key === 'Enter') finish(true); else if (e.key === 'Escape') finish(false); });
+    box.addEventListener('blur', () => finish(true));
+    span.replaceWith(box); box.focus(); box.select();
+  }
+
   async function deleteConv(e, id) {
     e.stopPropagation();
     if (isLoading) return;
@@ -309,6 +352,7 @@
     if (isLoading) return; // An unfinished reply must not land in another chat.
     if (window.KhayyamInlineVoice?.isActive()) await window.KhayyamInlineVoice.stop();
     currentConvId = null;
+    clearFile();
     window.history.replaceState(null, '', '/chat');
     history       = [];
     showWelcome();
@@ -401,10 +445,66 @@
     chip.lastChild.textContent = label + '…';
   }
   // Final text of an answer (history or end of a stream): markdown + cards, without flicker.
+  // The reply's text for copying (without the code buttons), and for reading aloud (a typeset formula once, not twice)
+  function replyText(content) {
+    const c = content.cloneNode(true);
+    c.querySelectorAll('.code-copy').forEach(b => b.remove());
+    c.querySelectorAll('.tex').forEach(t => { t.textContent = t.getAttribute('data-tex'); });
+    c.style.cssText = 'position:fixed;left:-9999px;top:0;white-space:normal'; document.body.appendChild(c);
+    const out = c.innerText; c.remove(); return out;
+  }
+  function spokenText(content) { return replyText(content); }
   function setReply(content, text) {
     const { body, items } = splitMedia(text);
     content.innerHTML = renderMarkdown(body);
+    content.querySelectorAll('pre').forEach(pre => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'code-copy'; b.textContent = 'رونوشت کد';
+      b.addEventListener('click', async () => {
+        try { await navigator.clipboard.writeText((pre.querySelector('code') || pre).textContent); b.textContent = 'شد ✓'; setTimeout(() => { b.textContent = 'رونوشت کد'; }, 1500); } catch (_) { toast('رونوشت انجام نشد.'); }
+      });
+      const w = document.createElement('div'); w.className = 'code-box'; pre.replaceWith(w); w.appendChild(pre); w.appendChild(b);
+    });
     items.forEach(it => addMedia(content, it));
+  }
+
+  // What the user sent: the words, a chip for a file, the photo itself. (The file's text is saved with the message but not shown.)
+  function setUserText(content, text) {
+    const { body, items } = splitMedia(text);
+    const cut = /\n\n\[محتوای فایل(?:: ([^\]\n]*))?\]:(?:\n|$)/.exec(body);
+    content.textContent = cut ? body.slice(0, cut.index) : body;
+    if (cut) {
+      const chip = document.createElement('div'); chip.className = 'user-file';
+      chip.innerHTML = ICON('i-doc'); const n = document.createElement('span'); n.textContent = cut[1] || 'فایل'; n.dir = 'auto'; chip.appendChild(n);
+      content.appendChild(chip);
+    }
+    items.forEach(it => { if (it.kind === 'image') { const i = document.createElement('img'); i.className = 'user-photo'; i.src = '/media/' + it.id; i.alt = 'عکسی که فرستادید'; i.loading = 'lazy'; content.appendChild(i); } });
+    if (items.length && content.firstChild && content.firstChild.nodeType === 3 && /^\(تصویر فرستاده شد\)$/.test(content.firstChild.nodeValue.trim())) content.firstChild.remove();
+  }
+
+  // Ask the last question again (a new answer), or take it back into the box to change it.
+  async function takeBack(edit) {
+    if (isLoading) return;
+    const users = document.querySelectorAll('#messages .message.user'), last = users[users.length - 1];
+    if (!last) return;
+    let text = '';
+    if (currentUser && currentConvId) {
+      if (window.KhayyamInlineVoice?.isActive()) await window.KhayyamInlineVoice.stop();
+      try {
+        const r = await fetch(`/api/conversations/${currentConvId}/rewind`, { method: 'POST' });
+        const d = await r.json();
+        if (!r.ok) { toast(d.error || 'ممکن نشد. دوباره تلاش کنید.'); return; }
+        text = d.text;
+      } catch (_) { toast('ممکن نشد. دوباره تلاش کنید.'); return; }
+    } else {
+      text = last.querySelector('.bubble-content').textContent;
+    }
+    while (last.nextSibling) last.nextSibling.remove();
+    last.remove();
+    markLast();
+    for (let i = history.length - 1; i >= 0; i--) if (history[i].role === 'user') { history.length = i; break; }
+    const box = document.getElementById('user-input');
+    box.value = text; box.dispatchEvent(new Event('input'));
+    if (edit) { box.focus(); box.setSelectionRange(text.length, text.length); } else sendMessage();
   }
 
   function appendBubble(role, text) {
@@ -434,7 +534,7 @@
       copyBtn.innerHTML = ICON('i-copy') + '<span>رونوشت</span>';
       copyBtn.addEventListener('click', async () => {
         try {
-          await navigator.clipboard.writeText(content.innerText);
+          await navigator.clipboard.writeText(splitMedia(replyText(content)).body);
           copyBtn.innerHTML = ICON('i-check') + '<span>رونوشت شد</span>'; copyBtn.classList.add('on');
           setTimeout(() => { copyBtn.innerHTML = ICON('i-copy') + '<span>رونوشت</span>'; copyBtn.classList.remove('on'); }, 1800);
         } catch (_) { toast('رونوشت انجام نشد.'); }
@@ -446,19 +546,39 @@
       speakBtn.className = 'act speak-reply-btn';
       speakBtn.innerHTML = ICON('i-speaker') + '<span>شنیدن پاسخ</span>';
       speakBtn.title = 'خواندن پاسخ با صدای تولیدشده توسط هوش مصنوعی';
-      speakBtn.addEventListener('click', () => speakReply(content.innerText, speakBtn));
+      speakBtn.addEventListener('click', () => speakReply(spokenText(content), speakBtn));
       actions.appendChild(speakBtn);
+      const again = document.createElement('button');
+      again.type = 'button'; again.className = 'act act-again'; again.innerHTML = ICON('i-again') + '<span>دوباره</span>'; again.title = 'یک پاسخ دیگر بنویس';
+      again.addEventListener('click', () => takeBack(false));
+      actions.appendChild(again);
       bubble.appendChild(actions);
     } else {
-      content.textContent = text;
       bubble.appendChild(content);
+      setUserText(content, text);
+      const actions = document.createElement('div');
+      actions.className = 'msg-actions user-actions';
+      const edit = document.createElement('button');
+      edit.type = 'button'; edit.className = 'act act-edit'; edit.innerHTML = ICON('i-edit') + '<span>ویرایش</span>';
+      edit.addEventListener('click', () => takeBack(true));
+      actions.appendChild(edit); bubble.appendChild(actions);
     }
 
     div.appendChild(avatar);
     div.appendChild(bubble);
     messagesEl.appendChild(div);
+    markLast();
     scrollToBottom();
     return div;
+  }
+  // only the last question can be changed, and only the last answer asked for again
+  function markLast() {
+    document.querySelectorAll('#messages .message.last').forEach(m => m.classList.remove('last'));
+    const u = document.querySelectorAll('#messages .message.user'), a = document.querySelectorAll('#messages .message.ai:not(#typing-indicator)');
+    const lu = u[u.length - 1], la = a[a.length - 1];
+    if (!lu || !la || !(lu.compareDocumentPosition(la) & 4)) return;
+    if (lu.querySelector('.user-photo, .user-file')) return;          // the attachment could not be sent again
+    lu.classList.add('last'); la.classList.add('last');
   }
 
   // Only generates audio after the user clicks a reply's speaker button.
@@ -567,35 +687,68 @@
   }
 
   // ── FILE HANDLING ──
-  function handleFileSelect(input, type) {
-    const file = input.files[0];
-    if (!file) return;
+  // A phone photo is 3-12 MB: make it smaller here, so it is sent quickly on a slow connection and never refused as too large.
+  async function shrinkPhoto(file) {
+    const plain = /^image\/(jpeg|png|webp)$/.test(file.type);
+    if (plain && file.size < 700 * 1024) return file;
+    let bmp;
+    try { bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }); }
+    catch (_) {
+      try {
+        const url = URL.createObjectURL(file);
+        bmp = await new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = no; im.src = url; });
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+      } catch (e) { return plain ? file : null; }
+    }
+    const w = bmp.naturalWidth || bmp.width, h = bmp.naturalHeight || bmp.height, k = Math.min(1, 2000 / Math.max(w, h));
+    const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+    const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(bmp, 0, 0, c.width, c.height);
+    const blob = await new Promise(ok => c.toBlob(ok, 'image/jpeg', .86));
+    return blob && (blob.size < file.size || !plain) ? new File([blob], 'photo.jpg', { type: 'image/jpeg' }) : file;
+  }
 
+  let fileWork = null;                  // the photo being made smaller; sending waits for it
+  function handleFileSelect(input, type) { if (input.files[0]) takeFile(input.files[0], type); }
+  function takeFile(file, type) {
+    if (type === 'document' && file.size > 19 * 1024 * 1024) { toast('این فایل خیلی بزرگ است (حداکثر ۱۹ مگابایت).'); clearFile(); return; }
     selectedFile     = file;
     selectedFileType = type;
-
     const preview = document.getElementById('file-preview');
     const nameEl  = document.getElementById('file-preview-name');
     const imgEl   = document.getElementById('img-preview');
-
     nameEl.textContent = file.name;
     preview.classList.add('visible');
-
-    if (type === 'image') {
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        imgEl.src = e.target.result;
-        imgEl.style.display = 'block';
-      };
-      reader.readAsDataURL(file);
-    } else {
-      imgEl.style.display = 'none';
-    }
+    imgEl.style.display = 'none';
+    fileWork = null;
+    if (type !== 'image') return;
+    fileWork = shrinkPhoto(file).then(async small => {
+      if (selectedFile !== file) return;
+      if (!small) { clearFile(); toast('این عکس باز نشد. یک عکس JPG یا PNG انتخاب کنید.'); return; }
+      selectedFile = small;
+      if (window.KhayyamInlineVoice?.takesPhoto?.()) {       // talking now: the photo goes into the voice chat
+        clearFile();
+        await window.KhayyamInlineVoice.photo(small);
+        return;
+      }
+      imgEl.src = URL.createObjectURL(small);
+      imgEl.style.display = 'block';
+    });
   }
+  // a picture or file pasted into the box, or dropped on the page
+  document.getElementById('user-input').addEventListener('paste', e => {
+    const f = [...(e.clipboardData?.files || [])][0];
+    if (f && f.type.startsWith('image/')) { e.preventDefault(); takeFile(f, 'image'); }
+  });
+  document.querySelector('.chat-main').addEventListener('dragover', e => { if ([...(e.dataTransfer?.types || [])].includes('Files')) e.preventDefault(); });
+  document.querySelector('.chat-main').addEventListener('drop', e => {
+    const f = e.dataTransfer?.files?.[0]; if (!f) return;
+    e.preventDefault(); takeFile(f, f.type.startsWith('image/') ? 'image' : 'document');
+  });
 
   function clearFile() {
     selectedFile     = null;
     selectedFileType = null;
+    fileWork         = null;
     ['image-input', 'doc-input', 'camera-input'].forEach(id => {
       const el = document.getElementById(id);
       if (el) el.value = '';
@@ -684,6 +837,7 @@
     if (!res.ok || !data.reply) {
       if (history.length && history[history.length - 1].role === 'user') history.pop();
       appendBubble('ai', data.error || data.reply || 'متأسفم، پاسخی دریافت نشد. لطفاً دوباره امتحان کنید.');
+      if (res.status === 413 || res.status === 415) clearFile();          // this file cannot be read: do not send it again with the next question
       return;
     }
     if (data.switch_notice) showSwitchNotice(data.reset_ts, data.light);
@@ -792,6 +946,7 @@
     const input = document.getElementById('user-input');
     const text  = input.value.trim();
     if (!text && !selectedFile) return;
+    if (fileWork) { try { await fileWork; } catch (_) {} if (isLoading || (!text && !selectedFile)) return; }
     // Finish and persist the voice session before sending a text turn.
     if (window.KhayyamInlineVoice?.isActive()) await window.KhayyamInlineVoice.stop();
 
@@ -801,7 +956,11 @@
     input.style.height = 'auto';
 
     const displayText = text || (selectedFileType === 'image' ? 'تصویر' : 'فایل');
-    appendBubble('user', displayText);
+    const mine = appendBubble('user', selectedFile && selectedFileType !== 'image' ? (text || 'این سند را خلاصه کن') + '\n\n[محتوای فایل: ' + selectedFile.name.replace(/[\[\]\n]/g, ' ') + ']:\n' : displayText);
+    if (selectedFile && selectedFileType === 'image') {
+      const c = mine.querySelector('.bubble-content'); if (!text) c.textContent = '';
+      const i = document.createElement('img'); i.className = 'user-photo'; i.alt = 'عکسی که فرستادید'; i.src = URL.createObjectURL(selectedFile); c.appendChild(i);
+    }
     showTyping();
     // The backend appends the new user message itself. Do not send it again as
     // part of the history; doing so increases costs and duplicates turns.
@@ -886,7 +1045,7 @@
 </script>
 <script src="/static/realtime_ws.js?v=20261131"></script>
 <script>window.KHY_CHAT_VOICE_ENGINE = {{ (chat_voice_engine or "realtime")|tojson }};</script>
-<script src="/static/voice_inline.js?v=20261208"></script>
+<script src="/static/voice_inline.js?v=20261222"></script>
 <script src="/static/think_pick.js?v=20261216"></script>
 </body>
 </html>

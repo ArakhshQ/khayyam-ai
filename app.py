@@ -1,7 +1,7 @@
 from flask import Flask, request, jsonify, render_template, redirect, url_for, send_file, Response, stream_with_context
 from flask_login import LoginManager, login_user, logout_user, login_required, current_user
 from database import (db, User, Conversation, Message, Memory, UserTokenUsage, SiteConfig, TutorProgress,
-    QuizResult, StudentBadge, CallRequest, PlanEvent)
+    QuizResult, StudentBadge, CallRequest, PlanEvent, json_loads_safe)
 from functools import wraps
 from openai import OpenAI
 from groq import Groq
@@ -32,6 +32,8 @@ import poetry_search
 import personality
 import media as media_store
 import chat_tools
+import files_in
+import today as today_mod
 import metering as metering_mod
 import class_live
 import monitor
@@ -118,6 +120,34 @@ def rate_limited(_e):
     if request.path.startswith("/api/"):
         return jsonify(success=False, error=msg, rate_limited=True), 429
     return msg, 429
+
+
+def _error_page(code, title, msg):
+    if request.path.startswith("/api/") or request.path.startswith("/media/"):
+        return jsonify(success=False, error=msg), code
+    try:
+        return render_template("error.html", code=code, title=title, message=msg), code
+    except Exception:
+        return msg, code
+
+
+@app.errorhandler(404)
+def page_not_found(_e):
+    return _error_page(404, "این صفحه پیدا نشد", "شاید آدرس اشتباه است یا صفحه جابه‌جا شده است.")
+
+
+@app.errorhandler(413)
+def too_large(_e):
+    return _error_page(413, "فایل خیلی بزرگ است", "این فایل خیلی بزرگ است (حداکثر ۲۰ مگابایت).")
+
+
+@app.errorhandler(500)
+def server_error(_e):
+    try:
+        db.session.rollback()
+    except Exception:
+        pass
+    return _error_page(500, "مشکلی پیش آمد", "چیزی در سرور ما درست کار نکرد. چند لحظه بعد دوباره تلاش کنید.")
 
 
 @app.errorhandler(CSRFError)
@@ -779,9 +809,9 @@ def extract_and_save_memory(user_id, user_message):
         app.logger.exception('Memory save failed')
 
 # ── PROMPTS ──
-def build_system_prompt(user_memories=None, message='', kind='chat', level='standard'):
+def build_system_prompt(user_memories=None, message='', kind='chat', level='standard', guest=False):
     """Compact core prompt + only the knowledge relevant to this message (see router.py)."""
-    return khr.build_chat_prompt(load_knowledge(), load_examples(), user_memories, message, kind, level)
+    return khr.build_chat_prompt(load_knowledge(), load_examples(), user_memories, message, kind, level, guest)
 
 def build_tutor_prompt(subject, grade):
     return f"""تو استاد خیام هستی — یک استاد افغانی مهربان که به دری افغانی درس می‌دهی.
@@ -1103,27 +1133,34 @@ def _pump_stream(op):
                         usage[0] if usage else '?', usage[1] if usage else '~%d' % khr.estimate_tokens(text), ms())
 
 # ── DOCUMENT EXTRACTION ──
-def extract_text_from_file(file_bytes, filename):
-    ext = filename.lower().split('.')[-1]
-    if ext == 'txt':
-        return file_bytes.decode('utf-8', errors='ignore')
-    if ext == 'pdf':
+FILE_ERRORS = {
+    'unsupported': 'این نوع فایل را نمی‌توانم بخوانم. فایل PDF، Word (docx)، Excel (xlsx)، PowerPoint (pptx)، CSV یا متن بفرستید. (فایل قدیمی doc یا xls را اول به شکل تازه ذخیره کنید.)',
+    'broken': 'این فایل باز نشد؛ شاید خراب است. یک بار دیگر ذخیره‌اش کنید و دوباره بفرستید.',
+    'locked': 'این PDF رمز دارد. نسخهٔ بدون رمز را بفرستید.',
+    'empty': 'در این فایل نوشته‌ای پیدا نشد.',
+    'scan': 'این PDF از عکس ساخته شده و نوشتهٔ قابل خواندن ندارد. از صفحه‌ها عکس بگیرید و عکس‌ها را بفرستید.'}
+DOC_FIRST_CHARS = int(os.getenv('DOC_FIRST_CHARS', '16000'))          # of a file, sent with the question it came with
+DOC_FIRST_CHARS_PAID = int(os.getenv('DOC_FIRST_CHARS_PAID', '36000'))
+
+
+def read_uploaded_file(raw, filename, user_id, plan):
+    """-> (text, error sentence or None). A scanned PDF is read page by page by the vision model (first 6 pages; counted as one search)."""
+    text, why = files_in.extract(raw, filename)
+    if why == 'scan' and user_id and chat_tools.gemini.available():
         try:
-            import fitz
-            doc  = fitz.open(stream=file_bytes, filetype="pdf")
-            text = "".join([page.get_text() for page in doc])
-            return text[:8000]
-        except Exception as e:
-            return f"خطا در خواندن PDF: {str(e)}"
-    if ext in ['doc', 'docx']:
-        try:
-            import docx, io
-            doc  = docx.Document(io.BytesIO(file_bytes))
-            text = "\n".join([p.text for p in doc.paragraphs])
-            return text[:8000]
-        except Exception as e:
-            return f"خطا در خواندن Word: {str(e)}"
-    return "فرمت فایل پشتیبانی نمی‌شود."
+            jpegs, total = files_in.pages(raw)
+            env = chat_tools.Env(db, user_id, _tools_plan(user_id, plan), None, None, app.logger)
+            res = chat_tools._guarded(env, 'search', 'scan', lambda: {'ok': True, 'text': chat_tools.gemini.read_pages(jpegs)})
+            if res.get('ok'):
+                return res['text'] + ('\n[فقط %d صفحهٔ اول از %d صفحه خوانده شد]' % (len(jpegs), total) if total > len(jpegs) else ''), None
+            if res.get('error') == 'quota':
+                return '', 'این PDF از عکس ساخته شده و خواندنش از سهمیهٔ جستجوی ماه حساب می‌شود که تمام شده است. از صفحهٔ لازم عکس بگیرید و بفرستید.'
+        except Exception:
+            db.session.rollback()
+            app.logger.exception('Could not read a scanned PDF')
+    if why == 'scan' and len(text.strip()) > 40:
+        return text, None
+    return (text, None) if not why else ('', FILE_ERRORS.get(why, FILE_ERRORS['broken']))
 
 # ── AUTH ROUTES ──
 @app.route("/register")
@@ -1149,6 +1186,22 @@ def logout():
 def profile_page():
     return render_template("profile.html")
 
+@app.route("/robots.txt")
+def robots_txt():
+    return Response("User-agent: *\nDisallow: /api/\nDisallow: /admin\nDisallow: /media/\nDisallow: /profile\nSitemap: %s/sitemap.xml\n" % site_url(), mimetype="text/plain")
+
+
+@app.route("/sitemap.xml")
+def sitemap_xml():
+    urls = "".join("<url><loc>%s%s</loc></url>" % (site_url(), p) for p in ("/", "/chat", "/tutor", "/pricing", "/register", "/terms", "/privacy"))
+    return Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">%s</urlset>' % urls, mimetype="application/xml")
+
+
+@app.context_processor
+def _public_urls():
+    return {"public_url": site_url()}
+
+
 @app.route("/pricing")
 def pricing_page():
     return render_template("pricing.html")
@@ -1165,7 +1218,7 @@ def terms_page():
     return render_template("terms.html", page='terms', **_legal_ctx())
 
 @app.route("/api/register", methods=["POST"])
-@limiter.limit("5 per hour")
+@limiter.limit(os.getenv("REGISTER_LIMIT", "30 per hour;80 per day"))          # many Afghan phones (and a whole school) share one address
 def api_register():
     data = request.get_json(silent=True) or {}
     username = str(data.get("username") or "").strip()
@@ -1229,7 +1282,7 @@ def require_verified_email():
         "check_email_page", "verify_email", "resend_verification",
         "forgot_password_page", "reset_password_page",
         "api_forgot_password", "api_reset_password",
-        "api_login", "api_register",
+        "api_login", "api_register", "privacy_page", "terms_page", "pricing_page", "robots_txt", "sitemap_xml", "healthz",
     }
     if request.endpoint in allowed:
         return None
@@ -1875,15 +1928,20 @@ def figures_page():
     return render_template("figures.html")
 
 
+def _voice_open_to(user_id):
+    ids = [x for x in re.split(r'[\s,]+', os.getenv("LIVE_VOICE_TEST_USER_ID", "").strip().lower()) if x]
+    return not ids or 'all' in ids or str(user_id) in ids
+
+
 def _live_voice_allowed():
-    """Live voice is a beta for one test account until it is opened to everyone."""
+    """LIVE_VOICE_ENABLED=true opens the voice. While LIVE_VOICE_TEST_USER_ID is set only that account has it;
+    delete the variable (or set it to "all") to open the voice to every verified user."""
     try:
         if not current_user.is_authenticated or not current_user.email_verified:
             return False
         if os.getenv("LIVE_VOICE_ENABLED", "false").lower() != "true":
             return False
-        tid = os.getenv("LIVE_VOICE_TEST_USER_ID", "").strip()
-        return bool(tid) and str(current_user.id) == tid
+        return _voice_open_to(current_user.id)
     except Exception:
         return False
 
@@ -2073,10 +2131,14 @@ def text_to_speech():
         app.logger.exception('Text playback failed')
         return jsonify(error='Voice generation failed; retry later'),502
 
+_CLOCK_WORDS = re.compile(r'(ساعت|وقت|چند\s*بجه|بجه|\btime\b|clock)', re.I)
+
+
 def _chat_prepare(allow_tools=False):
     """Parse and validate the request, load the conversation, decide how to answer.
     Returns a dict on success, or a ready (response, status) tuple on a bad request."""
     has_doc = False
+    doc_body = doc_name = ''
     if request.content_type and 'multipart/form-data' in request.content_type:
         user_message = request.form.get("message", "")
         try:
@@ -2091,23 +2153,28 @@ def _chat_prepare(allow_tools=False):
         if 'image' in request.files:
             img          = request.files['image']
             img_bytes    = img.read()
-            if len(img_bytes) > 4 * 1024 * 1024:
-                return jsonify(error='Image too large (4MB limit)'),413
-            image_type = img.content_type or 'image/jpeg'
+            if len(img_bytes) > 12 * 1024 * 1024:
+                return jsonify(error='این تصویر خیلی بزرگ است (حداکثر ۱۲ مگابایت).'),413
+            image_type = (img.content_type or 'image/jpeg').replace('image/jpg', 'image/jpeg')
             if image_type not in ('image/jpeg','image/png','image/webp'):
-                return jsonify(error='Unsupported image format'),415
+                return jsonify(error='این نوع تصویر را نمی‌توانم باز کنم. عکس JPG یا PNG بفرستید.'),415
+            if len(img_bytes) > 1536 * 1024:          # the page makes photos smaller first; this catches an old page or another client
+                try:
+                    img_bytes, image_type = dari_text.shrink_image(img_bytes, 2048)
+                except Exception:
+                    return jsonify(error='این تصویر باز نشد. یک عکس دیگر بفرستید.'), 415
             image_b64    = base64.b64encode(img_bytes).decode('utf-8')
             user_message = user_message or "(تصویر فرستاده شد)"
 
         if 'document' in request.files:
             doc          = request.files['document']
-            doc_bytes    = doc.read()
-            doc_text     = extract_text_from_file(doc_bytes, doc.filename)
-            if len(doc_text) > 12000:
-                doc_text = doc_text[:12000] + "\n[... ادامه فایل به دلیل طولانی بودن کوتاه شد]"
+            doc_name     = re.sub(r'[\[\]\r\n]', ' ', str(doc.filename or 'file'))[-80:]
+            _uid         = current_user.id if current_user.is_authenticated else None
+            doc_body, why = read_uploaded_file(doc.read(), doc.filename, _uid, active_chat_plan(current_user if _uid else None))
+            if why:
+                return jsonify(error=why), 415
             has_doc      = True
-            user_message = (user_message or "این سند را خلاصه کن") + \
-                           f"\n\n[محتوای فایل]:\n{doc_text}"
+            user_message = user_message or "این سند را خلاصه کن"
     else:
         data         = request.get_json(silent=True) or {}
         user_message = data.get("message", "")
@@ -2122,9 +2189,11 @@ def _chat_prepare(allow_tools=False):
     history=[{'role':str(m.get('role')),'content':str(m.get('content',''))[:6000]}
              for m in history[-10:] if isinstance(m,dict) and m.get('role') in ('user','assistant')]
     if not isinstance(user_message,str) or len(user_message)>15000:
-        return jsonify(error='Message too long'),400
+        return jsonify(error='پیام خیلی طولانی است (حداکثر ۱۵٬۰۰۰ حرف). آن را کوتاه‌تر کنید یا به شکل فایل بفرستید.'),400
+    user_message = user_message.replace('[[media:', '[[ media:')          # only the server writes these marks
     user_id = current_user.id if current_user.is_authenticated else None
     plan    = active_chat_plan(current_user if current_user.is_authenticated else None)
+    typed   = user_message               # what the user wrote; the file's text is added below, only for the model and the saved chat
 
     memory_note = ''
     # A follow-up must NEVER silently become a new conversation when its ID is
@@ -2143,7 +2212,7 @@ def _chat_prepare(allow_tools=False):
             return jsonify(error='Conversation not found; reopen it from your history'), 404
         prior = (Message.query.filter_by(conversation_id=conv.id)
                  .order_by(Message.id.desc()).limit(khr.HISTORY_MESSAGES + 2).all())
-        history = [{'role':m.role,'content':m.content[:6000]}
+        history = [{'role':m.role,'content':m.content if m.role == 'user' and files_in.MARK in m.content else m.content[:6000]}
                    for m in reversed(prior) if m.role in ('user','assistant')]
         try:    # what lies before the recent window: the first request + the rolling summary / older user messages
             if prior and conv.summary and len(prior) < khr.HISTORY_MESSAGES + 2:
@@ -2237,7 +2306,7 @@ def _chat_prepare(allow_tools=False):
         canned = khr.canned_reply(user_message) or ''        # free: greetings never reach a paid model
     else:
         user_memories = get_user_memories(user_id) if user_id else None
-        system_prompt = build_system_prompt(user_memories, user_message, intent['kind'], intent['level'])
+        system_prompt = build_system_prompt(user_memories, user_message, intent['kind'], intent['level'], guest=user_id is None)
         if current_user.is_authenticated:
             system_prompt += personality.prompt_block(current_user)          # at the end, so the shared start of the prompt stays cached
         if not has_doc and not image_b64:
@@ -2249,6 +2318,7 @@ def _chat_prepare(allow_tools=False):
                 system_prompt += '\n\n' + poem_ctx['prompt']
         if memory_note:
             system_prompt += '\n\n' + memory_note
+        system_prompt += '\n\n' + today_mod.line(clock=bool(_CLOCK_WORDS.search(typed)))
     tools, tool_env = [], None
     if user_id and image_b64 and canned is None:
         # keep the picture for this chat, so a later "write X on it" still finds it
@@ -2264,7 +2334,7 @@ def _chat_prepare(allow_tools=False):
             app.logger.exception('Could not keep the uploaded picture')
     if allow_tools and canned is None:
         last_asst = next((m['content'] for m in reversed(history) if m['role'] == 'assistant'), '')
-        recent_user = ' '.join(m['content'][:300] for m in history[-6:] if m['role'] == 'user')
+        recent_user = ' '.join(m['content'][:300] + (' [[media:image:' if '[[media:image:' in m['content'] else '') for m in history[-6:] if m['role'] == 'user')
         hints = khr.tool_hints(user_message, last_asst, has_image=bool(image_b64), recent_user=recent_user)
         if hints and user_id is None:
             system_prompt += '\n\n' + khr.TOOLS_GUEST_BLOCK
@@ -2283,7 +2353,14 @@ def _chat_prepare(allow_tools=False):
                 system_prompt += '\n\n' + khr.TOOLS_OFF_BLOCK
             elif 'video' in hints:
                 system_prompt += '\n\n' + khr.VIDEO_BLOCK
-    return {'user_message': user_message, 'history': history, 'conv': conv, 'user_id': user_id, 'plan': plan,
+    store_message = user_message
+    if tool_env is not None and tool_env.created:                    # the photo stays visible when the chat is opened again
+        store_message += '\n\n[[media:image:%s]]' % tool_env.created[0]
+    if doc_body:
+        head = '\n\n%s: %s]:\n' % (files_in.MARK, doc_name)
+        store_message += head + doc_body
+        user_message += head + files_in.excerpt(doc_body, typed, DOC_FIRST_CHARS if plan == 'free' else DOC_FIRST_CHARS_PAID)
+    return {'user_message': user_message, 'store_message': store_message, 'typed': typed, 'history': history, 'conv': conv, 'user_id': user_id, 'plan': plan,
             'image_b64': image_b64, 'image_type': image_type, 'intent': intent, 'canned': canned,
             'system_prompt': system_prompt, 'poem_ctx': poem_ctx, 'tools': tools, 'tool_env': tool_env,
             'lang_new': getattr(g, 'chat_lang_new', None)}
@@ -2376,7 +2453,7 @@ def _chat_finish(ctx, reply, switched=False, reset_ts=None, with_sources=True, m
         reply = poetry_search.add_sources(reply, ctx['poem_ctx'])   # source line only for poems really quoted
 
     if user_id:
-        extract_and_save_memory(user_id, user_message)
+        extract_and_save_memory(user_id, ctx.get('typed', user_message))
 
     response_data = {"reply": reply}
 
@@ -2388,20 +2465,20 @@ def _chat_finish(ctx, reply, switched=False, reset_ts=None, with_sources=True, m
             response_data.update(switch_notice=True, light=True, light_until=g.light_until, reset_ts=g.light_until)
     except Exception:
         pass
-        if reset_ts:
-            response_data["reset_ts"] = reset_ts
+    if reset_ts and "reset_ts" not in response_data:
+        response_data["reset_ts"] = reset_ts
 
     if current_user.is_authenticated:
         if conv is not None and conv not in db.session:
             conv = db.session.get(Conversation, conv.id)        # the model call may have closed the session
         if not conv:
-            title = user_message[:60] if user_message else "گفتگوی جدید"
+            title = ' '.join(ctx.get('typed', user_message).split())[:60] or "گفتگوی جدید"
             conv  = Conversation(user_id=current_user.id, title=title)
             db.session.add(conv)
             db.session.flush()
 
         db.session.add(Message(
-            conversation_id=conv.id, role='user', content=user_message
+            conversation_id=conv.id, role='user', content=ctx.get('store_message', user_message)
         ))
         db.session.add(Message(
             conversation_id=conv.id, role='assistant', content=reply
@@ -2471,7 +2548,7 @@ def chat():
         try:
             reply, switched, reset_ts, model_used = smart_chat(
                 system_prompt=ctx['system_prompt'],
-                history=khr.trim_history(ctx['history']),
+                history=khr.trim_history(ctx['history'], question=ctx['typed']),
                 user_message=ctx['user_message'],
                 user_id=ctx['user_id'],
                 plan=ctx['plan'],
@@ -2513,7 +2590,7 @@ def chat_stream():
     if ctx['tools']:
         return _chat_tool_stream(ctx)
     intent = ctx['intent']
-    messages = khr.trim_history(ctx['history']) + [{'role': 'user', 'content': ctx['user_message']}]
+    messages = khr.trim_history(ctx['history'], question=ctx['typed']) + [{'role': 'user', 'content': ctx['user_message']}]
     try:
         op = _open_metered_stream(
             'chat', ctx['system_prompt'], messages, ctx['user_id'], ctx['plan'], .7,
@@ -2636,7 +2713,7 @@ def _tool_round(ctx, messages, tools, max_output=1500):
             pass
         try:
             kwargs = _openai_kwargs(model, system_prompt, _lang(messages, 'chat'), .7, image_b64, image_type,
-                                    grant['max_output'], 'low', False)
+                                    grant['max_output'], intent.get('effort') if intent.get('thinking') else 'low', False)
             if tools:
                 kwargs['tools'] = tools
                 kwargs['tool_choice'] = 'auto'
@@ -2693,9 +2770,9 @@ def _chat_tool_stream(ctx):
     and the answer are sent as events: meta, tool, media, delta, error, done."""
     env = ctx['tool_env']
     tools = ctx['tools']
-    messages = khr.trim_history(ctx['history']) + [{'role': 'user', 'content': ctx['user_message']}]
+    messages = khr.trim_history(ctx['history'], question=ctx['typed']) + [{'role': 'user', 'content': ctx['user_message']}]
     big = any(t['function']['name'] == 'create_document' for t in tools)
-    mo = 3800 if big else 1800
+    mo = max(3800 if big else 1800, int(ctx['intent'].get('max_output') or 0) if ctx['intent'].get('thinking') else 0)
     try:
         cur = _tool_round(ctx, messages, tools, mo)
     except ValueError:
@@ -2836,6 +2913,100 @@ def delete_conversation(conv_id):
     db.session.commit()
     return jsonify({"success": True})
 
+
+@app.route("/api/conversations/<int:conv_id>/title", methods=["POST"])
+@login_required
+def rename_conversation(conv_id):
+    conv = Conversation.query.filter_by(id=conv_id, user_id=current_user.id).first_or_404()
+    title = ' '.join(str((request.get_json(silent=True) or {}).get("title") or '').split())[:100]
+    if not title:
+        return jsonify(error="نام گفتگو خالی است."), 400
+    conv.title = title
+    db.session.commit()
+    return jsonify(success=True, title=title)
+
+
+@app.route("/api/conversations/<int:conv_id>/rewind", methods=["POST"])
+@limiter.limit("30 per minute")
+@login_required
+def rewind_conversation(conv_id):
+    """Take back the last question and its answer, so it can be asked again (regenerate) or changed (edit).
+    -> the question's text. A question that came with a photo or a file is not taken back (the attachment could not be sent again)."""
+    conv = Conversation.query.filter_by(id=conv_id, user_id=current_user.id).first_or_404()
+    last = Message.query.filter_by(conversation_id=conv.id, role='user').order_by(Message.id.desc()).first()
+    if not last:
+        return jsonify(error="پیامی برای برگرداندن نیست."), 409
+    if '[[media:' in last.content or files_in.MARK in last.content:
+        return jsonify(error="این پرسش با عکس یا فایل بود؛ لطفاً دوباره با پیوست بفرستید.", attached=True), 409
+    text = last.content
+    Message.query.filter(Message.conversation_id == conv.id, Message.id >= last.id).delete(synchronize_session=False)
+    if (conv.summary_upto or 0) >= last.id:
+        conv.summary, conv.summary_upto = None, 0          # the summary may speak of what was taken back
+    db.session.commit()
+    return jsonify(success=True, text=text)
+
+
+# ── ACCOUNT: a copy of the data, and deleting the account ──
+@app.route("/api/account/export")
+@limiter.limit("10 per hour")
+@login_required
+def export_account():
+    from database import TutorClass, TutorStudent
+    uid = current_user.id
+    out = {
+        'account': {'username': current_user.username, 'email': current_user.email, 'created_at': current_user.created_at,
+                    'chat_plan': current_user.chat_plan, 'tutor_plan': current_user.tutor_plan, 'xp': current_user.total_xp},
+        'memories': [m.to_dict() for m in Memory.query.filter_by(user_id=uid).all()],
+        'conversations': [c.to_dict() for c in Conversation.query.filter_by(user_id=uid).order_by(Conversation.id).all()],
+        'classes': [{'title': c.title, 'subject': c.subject, 'summary': c.summary, 'outline': json_loads_safe(c.outline), 'notes': json_loads_safe(c.notes),
+                     'created_at': c.created_at} for c in TutorClass.query.filter_by(user_id=uid).order_by(TutorClass.id).all()],
+        'learning': json_loads_safe((db.session.get(TutorStudent, uid) or TutorStudent(data='{}')).data) or {},
+        'quiz_results': [q.to_dict() for q in QuizResult.query.filter_by(user_id=uid).all()],
+    }
+    data = json.dumps(out, ensure_ascii=False, indent=1, default=str).encode('utf-8')
+    return send_file(BytesIO(data), mimetype='application/json', as_attachment=True, download_name='khayyam-my-data.json', max_age=0)
+
+
+@app.route("/api/account/delete", methods=["POST"])
+@limiter.limit("5 per hour")
+@login_required
+def delete_account():
+    """Delete the account and everything that belongs to it. Asks for the password again. What stays: cost and usage rows with a
+    number only (no name, email or text), needed for our own bills and the daily spending limit."""
+    from database import TutorClass, TutorStudent
+    if current_user.is_admin:
+        return jsonify(error="حساب مدیر را از این‌جا نمی‌توان حذف کرد."), 403
+    password = str((request.get_json(silent=True) or {}).get("password") or "")
+    user, _err = login_user_by_email(current_user.email or '', password)
+    if not user or user.id != current_user.id:
+        return jsonify(error="رمز عبور درست نیست."), 403
+    uid = user.id
+    try:
+        have = set(__import__('sqlalchemy').inspect(db.engine).get_table_names())
+        db.session.execute(sql_text("DELETE FROM media_files WHERE owner_key=:o"), {'o': 'u:%s' % uid})
+        if 'api_tool_usage' in have:
+            db.session.execute(sql_text("UPDATE api_tool_usage SET detail=NULL WHERE owner_key=:o"), {'o': 'u:%s' % uid})
+        if 'voice_saved_turns' in have:
+            db.session.execute(sql_text("DELETE FROM voice_saved_turns WHERE session_id IN (SELECT session_id FROM voice_save_sessions WHERE user_id=:u)"), {'u': uid})
+        for table in ('voice_save_sessions', 'tutor_lesson_histories', 'tutor_quiz_claims'):
+            if table in have:
+                db.session.execute(sql_text("DELETE FROM %s WHERE user_id=:u" % table), {'u': uid})
+        ids = [c.id for c in Conversation.query.filter_by(user_id=uid).with_entities(Conversation.id).all()]
+        for i in range(0, len(ids), 400):
+            Message.query.filter(Message.conversation_id.in_(ids[i:i + 400])).delete(synchronize_session=False)
+        for model in (Conversation, Memory, UserTokenUsage, TutorProgress, QuizResult, StudentBadge, CallRequest, PlanEvent, TutorClass, TutorStudent):
+            model.query.filter_by(user_id=uid).delete(synchronize_session=False)
+        User.query.filter_by(id=uid).delete(synchronize_session=False)
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        app.logger.exception('Account deletion failed')
+        return jsonify(error="حذف حساب انجام نشد. چند لحظه بعد دوباره تلاش کنید."), 500
+    logout_user()
+    app.logger.info('account %s deleted on request', uid)
+    return jsonify(success=True)
+
+
 # ── MEMORY APIs ──
 @app.route("/api/memories", methods=["GET"])
 @login_required
@@ -2849,9 +3020,11 @@ def get_memories():
 @login_required
 def add_memory():
     data    = request.get_json(silent=True) or {}
-    content = data.get("content", "").strip()
+    content = str(data.get("content") or "").strip()[:300]
     if not content:
         return jsonify({"success": False, "error": "محتوا خالی است"})
+    if Memory.query.filter_by(user_id=current_user.id).count() >= 50:
+        return jsonify({"success": False, "error": "حافظه پر است؛ اول چند یادداشت را پاک کنید."})
     memory = Memory(user_id=current_user.id, content=content)
     db.session.add(memory)
     db.session.commit()
@@ -3833,8 +4006,12 @@ def _voice_context(data):
             "Keep speech conversational and fairly concise. "
         )
         if history:
-            context = "\n".join(f"{m.role}: {m.content[:800]}" for m in history)
+            context = "\n".join(f"{m.role}: {files_in.split_stored(m.content)[0][:800]}" for m in history)
             prompt += "\nRecent chat context (do not read aloud):\n" + context
+        saved = get_user_memories(current_user.id)
+        if saved:
+            prompt += "\nWhat the user asked you to remember earlier (use it when it fits, never recite it):\n" + "\n".join("- " + x[:300] for x in saved)
+        prompt += "\n" + today_mod.line(clock=True) + " (Use it for questions about today's date; the clock time is only correct for the start of this talk.)"
         prompt += personality.prompt_block(current_user)
         return mode, {"conversation_id": conv.id if conv else None}, prompt
 
@@ -4237,10 +4414,9 @@ def create_live_voice_session():
     if not current_user.email_verified:
         return jsonify(error="Email verification required"), 403
     if os.getenv("LIVE_VOICE_ENABLED", "false").lower() != "true":
-        return jsonify(error="Live Voice is not enabled"), 503
-    test_user_id = os.getenv("LIVE_VOICE_TEST_USER_ID", "").strip()
-    if not test_user_id or str(current_user.id) != test_user_id:
-        return jsonify(error="Live Voice beta is restricted to a test account"), 403
+        return jsonify(error="گفتگوی صوتی به‌زودی باز می‌شود. تا آن وقت می‌توانید بنویسید."), 503
+    if not _voice_open_to(current_user.id):
+        return jsonify(error="گفتگوی صوتی به‌زودی برای همه باز می‌شود. تا آن وقت می‌توانید بنویسید."), 403
     api_key = os.getenv("OPENAI_API_KEY")
     if not api_key:
         return jsonify(error="Voice service unavailable"), 503
@@ -4468,7 +4644,7 @@ def _class_live_session(data, context, instructions, quota, pool, api_key, mode=
 
 
 @app.route("/api/voice/tool", methods=["POST"])
-@limiter.limit("20 per minute")
+@limiter.limit("30 per minute")
 @login_required
 def voice_chat_tool():
     """The chat voice's backend asked for a tool (a picture, a web search, a file): run it as the chat would (chat_tools.py,
@@ -4494,6 +4670,7 @@ def voice_chat_tool():
                                      {"s": sid, "u": current_user.id}).scalar()
     except Exception:
         db.session.rollback()
+    conv_id = conv_id or (receipt.get("context") or {}).get("conversation_id")
     env = chat_tools.Env(db, current_user.id, _tools_plan(current_user.id, active_chat_plan(current_user)), conv_id, None, app.logger)
     out = chat_tools.run(env, name, args)
     kinds = {}
@@ -4506,6 +4683,53 @@ def voice_chat_tool():
     markers = ['[[media:%s:%s]]' % (kinds.get(m, 'image'), m) for m in env.media_ids if re.fullmatch(r'[0-9a-f]{32}', str(m))]
     return jsonify(output=out, markers=markers, label=chat_tools.STATUS.get(name, ''),
                    sources=[{'title': x.get('title'), 'url': x.get('url')} for x in env.sources][:6])
+
+
+@app.route("/api/voice/photo", methods=["POST"])
+@limiter.limit("10 per minute;60 per hour")
+@login_required
+def voice_chat_photo():
+    """A photo sent while talking: kept in this chat, so the voice's backend can look at it (look_at_picture)."""
+    try:
+        receipt = URLSafeSerializer(app.secret_key, salt="khayyam-voice-v2").loads(str(request.form.get("receipt") or ""))
+        if receipt.get("uid") != current_user.id or receipt.get("mode") != "chat" or not 0 <= time.time() - int(receipt.get("issued", 0)) <= 7200:
+            return jsonify(error="گفتگوی صوتی تمام شده است."), 403
+        sid = str(receipt.get("sid") or "")
+    except (BadSignature, ValueError, TypeError, AttributeError):
+        return jsonify(error="گفتگوی صوتی تمام شده است."), 403
+    img = request.files.get("image")
+    raw = img.read() if img else b""
+    if not raw or len(raw) > 12 * 1024 * 1024:
+        return jsonify(error="این تصویر باز نشد یا خیلی بزرگ است."), 413
+    try:
+        small, mime = dari_text.shrink_image(raw)
+    except Exception:
+        return jsonify(error="این تصویر باز نشد. یک عکس دیگر بفرستید."), 415
+    try:
+        _ensure_voice_storage()
+        lock = " FOR UPDATE" if db.engine.dialect.name == "postgresql" else ""
+        row = db.session.execute(sql_text("SELECT conversation_id FROM voice_save_sessions WHERE session_id=:s AND user_id=:u AND mode='chat'" + lock),
+                                 {"s": sid, "u": current_user.id}).mappings().first()
+        if not row:
+            db.session.rollback()
+            return jsonify(error="گفتگوی صوتی تمام شده است."), 403
+        conv = Conversation.query.filter_by(id=row["conversation_id"], user_id=current_user.id).first() if row["conversation_id"] else None
+        if not conv:
+            conv = Conversation(user_id=current_user.id, title="گفتگوی صوتی")
+            db.session.add(conv)
+            db.session.flush()
+            db.session.execute(sql_text("UPDATE voice_save_sessions SET conversation_id=:c WHERE session_id=:s"), {"c": conv.id, "s": sid})
+        cid = conv.id
+        db.session.commit()
+        mid = media_store.save(db, "u:%s" % current_user.id, "image", mime, "upload.jpg", small, conversation_id=cid,
+                               meta={"role": "upload", "prompt": "picture sent by the user"})
+        db.session.add(Message(conversation_id=cid, role="user", content="[[media:image:%s]]" % mid))
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        app.logger.exception("Voice photo failed")
+        return jsonify(error="عکس فرستاده نشد. دوباره تلاش کنید."), 500
+    return jsonify(id=mid, marker="[[media:image:%s]]" % mid, conversation_id=cid)
 
 
 @app.route("/api/voice/save", methods=["POST"])

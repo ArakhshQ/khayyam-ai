@@ -237,8 +237,8 @@
     var self = this, calls = cur ? cur.calls : [];
     if (!calls.length) return;                                 // the brain's words go to the voice by themselves
     if (calls.some(function (c) { return c.item.name === 'board'; })) { this.nudged = false; this.classOn = true; }
-    var WORK = { look: 'look', find_poem: 'poem', start_class: 'start', web_search: 'search', make_picture: 'picture', expert: 'expert', make_quiz: 'quiz', make_test: 'quiz' };
-    var SLOW = { make_quiz: 1, make_test: 1, expert: 1, make_picture: 1, web_search: 1 }, slow = calls.some(function (c) { return SLOW[c.item.name]; });
+    var WORK = { look: 'look', find_poem: 'poem', start_class: 'start', web_search: 'search', make_picture: 'picture', expert: 'expert', make_quiz: 'quiz', make_test: 'quiz', create_document: 'file' };
+    var SLOW = { make_quiz: 1, make_test: 1, expert: 1, make_picture: 1, web_search: 1, create_document: 1 }, slow = calls.some(function (c) { return SLOW[c.item.name]; });
     this.tools++; this.toolsAt = Date.now(); if (slow) this.slowTools++;
     var jobs = calls.map(function (c) {
       if (c.item.name === 'board') return self.boardNow(c, cur);

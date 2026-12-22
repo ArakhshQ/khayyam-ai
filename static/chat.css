@@ -240,3 +240,31 @@ body.app { overflow: hidden; background: var(--paper); color: var(--ink); displa
 .tool-status .spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid rgba(169, 130, 47, .35); border-top-color: var(--gold-deep); animation: toolSpin .9s linear infinite; }
 @keyframes toolSpin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .tool-status .spin { animation: none; } }
+
+/* ── launch additions: rename and search, photos and files in my messages, edit / again, code copy, formulas ── */
+.side-search { width: calc(100% - 16px); margin: 0 8px 8px; padding: 8px 12px; border-radius: 12px; border: 1px solid rgba(251, 247, 236, .16); background: rgba(251, 247, 236, .06); color: var(--paper); font: inherit; font-size: 13.5px; }
+.side-search::placeholder { color: rgba(251, 247, 236, .55); }
+.side-search:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+.side-search[hidden] { display: none; }
+.conv-title { padding-inline-end: 56px; }
+.conv-rename { inset-inline-end: 38px !important; }
+.conv-rename:hover { background: rgba(251, 247, 236, .14); color: var(--paper); }
+.conv-name-box { width: 100%; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--gold); background: rgba(0, 0, 0, .2); color: var(--paper); font: inherit; font-size: 14px; }
+@media (hover: none) { .conv-delete { opacity: .75; } }
+.user-photo { display: block; max-width: 240px; max-height: 300px; border-radius: 12px; margin-top: 8px; object-fit: contain; }
+.user-photo:first-child { margin-top: 0; }
+.user-file { display: flex; align-items: center; gap: 8px; margin-top: 8px; padding: 7px 11px; border-radius: 10px; background: rgba(255, 255, 255, .14); font-size: 13px; max-width: 100%; }
+.user-file svg { width: 18px; height: 18px; flex: none; }
+.user-file span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* only the last question can be changed, only the last answer can be asked for again */
+.user-actions { display: none; justify-content: flex-end; margin-top: 4px; }
+.message.user.last .user-actions { display: flex; }
+.user-actions .act { color: inherit; opacity: .8; min-height: 30px; padding: 0 8px; }
+.user-actions .act:hover { opacity: 1; background: rgba(255, 255, 255, .14); color: inherit; }
+.act-again { display: none; }
+.message.ai.last .act-again { display: inline-flex; }
+.code-box { position: relative; }
+.code-copy { position: absolute; top: 8px; right: 8px; padding: 4px 10px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, .22); background: rgba(20, 40, 33, .82); color: #f4eedd; font: inherit; font-size: 12px; cursor: pointer; opacity: .85; }
+.code-copy:hover, .code-copy:focus-visible { opacity: 1; }
+.tex { unicode-bidi: isolate; }
+.tex-b { display: block; overflow-x: auto; overflow-y: hidden; padding: 4px 0; text-align: center; }

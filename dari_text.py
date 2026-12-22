@@ -40,11 +40,12 @@ def _build_fonts(target):
 
 def _find_font_dir():
     own = os.path.join(_HERE, 'assets', 'fonts')          # preferred: TTFs shipped with the code
-    if all(os.path.exists(os.path.join(own, n)) for n in _NEEDED):
+    good = lambda d: all(os.path.exists(os.path.join(d, n)) and os.path.getsize(os.path.join(d, n)) > 10000 for n in _NEEDED)   # an empty file is not a font
+    if good(own):
         return own
     import tempfile
     cache = os.path.join(tempfile.gettempdir(), 'khayyam_fonts_v1')
-    if not all(os.path.exists(os.path.join(cache, n)) for n in _NEEDED):
+    if not good(cache):
         _build_fonts(cache)
     return cache
 
@@ -103,6 +104,50 @@ def _inline(text):
     t = re.sub(r'\*\*(.+?)\*\*', r'<b>\1</b>', t)
     t = re.sub(r'(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?![\w*])', r'<i>\1</i>', t)
     return t.replace('\n', '<br>')
+
+
+# --- right-to-left layout, as this PDF engine really does it ---
+# In a right-to-left block the engine swaps "left" and "right" (asked for right, it writes on the left: every Dari document started from the
+# wrong side). And a formula inside Dari text comes out backwards unless it is wrapped in an explicit left-to-right override.
+_RTL_ALIGN = None
+
+
+def rtl_align():
+    """The text-align value that really puts right-to-left text on the RIGHT (measured once, so an engine update cannot turn it round)."""
+    global _RTL_ALIGN
+    if _RTL_ALIGN is None:
+        _RTL_ALIGN = 'left'
+        try:
+            doc = pymupdf.open()
+            page = doc.new_page(width=400, height=60)
+            page.insert_htmlbox(pymupdf.Rect(0, 0, 400, 60), '<p style="direction:rtl;text-align:right">سلام</p>', css=BASE_CSS, archive=_arch())
+            if min(w[0] for w in page.get_text('words')) > 200:
+                _RTL_ALIGN = 'right'
+            doc.close()
+        except Exception:
+            pass
+    return _RTL_ALIGN
+
+
+def css_align(align, rtl):
+    """left / right / center as a person means it -> the CSS value for this engine."""
+    if not rtl or align not in ('left', 'right') or rtl_align() == 'right':
+        return align
+    return 'left' if align == 'right' else 'right'
+
+
+_LTR_RUN = re.compile(r"[A-Za-z0-9۰-۹(\[√∑∫|\-−+±π∞°²³][A-Za-z0-9۰-۹+\-−×÷/=<>≤≥≠≈^√±%°·.,()\[\]|'_:⁰-₟²³¹ˣⁿⁱ←-⇿Ͱ-Ͽ∞ ]*[A-Za-z0-9۰-۹)\]²³⁰-₟ˣⁿⁱ%°πθαβ]")
+_NEEDS = re.compile(r'[A-Za-z۰-۹0-9)²³⁰-₟ˣⁿⁱ%°]\s*[+\-−×÷/=<>≤≥≠≈^±]\s*[A-Za-z۰-۹0-9(√²³\-−]|[A-Za-z√][^A-Za-z]*\s+[A-Za-z0-9(]|^[\-−+±√]')
+
+
+def isolate_ltr(text):
+    """Formulas and Latin phrases inside Dari text keep their own order: «x + 3 = 5», not «5 = 3 + x»."""
+    def one(m):
+        t = m.group(0)
+        if not _NEEDS.search(t):
+            return t
+        return '\u202d%s\u202c' % (t.replace(' ', '\u00a0') if len(t) <= 36 else t)          # a short formula stays on one line
+    return _LTR_RUN.sub(one, str(text or ''))
 
 
 def _color(value, default):
@@ -208,6 +253,8 @@ def _sniff(b):
 def shrink_image(image_bytes, max_side=1600):
     """Re-encode a photo as a modest JPEG (so keeping it for the chat costs ~200-400 KB, not several MB)."""
     w, h = image_size(image_bytes)
+    if w * h > 80_000_000:                     # a tiny file can unpack to a giant picture and take the whole server's memory
+        raise ValueError('picture too large')
     k = min(1.0, max_side / max(w, h, 1))
     doc = pymupdf.open()
     page = doc.new_page(width=max(1, int(w * k)), height=max(1, int(h * k)))
@@ -235,6 +282,9 @@ def overlay_text(image_bytes, layers, fmt='jpeg'):
     page = doc.new_page(width=W, height=H)
     page.insert_image(page.rect, stream=image_bytes)
     short = min(W, H)
+    used = [(l.get('preset') or DEFAULT_PRESET) for l in layers or [] if not l.get('box')]
+    if 'caption' in used and 'title_bottom' in used:            # the two boxes overlap: the title moves up a little
+        layers = [dict(l, box=(.06, .58, .88, .24)) if not l.get('box') and (l.get('preset') or DEFAULT_PRESET) == 'title_bottom' else l for l in layers]
 
     for lay in layers or []:
         text = str(lay.get('text') or '').strip()
@@ -269,7 +319,7 @@ def overlay_text(image_bytes, layers, fmt='jpeg'):
         body = ''.join('<p style="margin:0">%s</p>' % (_inline(p) if p.strip() else '&nbsp;') for p in paras)
         css = BASE_CSS + 'body{font-family:%s;font-size:%.1fpt;line-height:1.55;%s direction:%s;text-align:%s;color:%s}' % (
             d['font'], size_pt, 'font-weight:bold;' if d['bold'] else '',
-            'rtl' if rtl else 'ltr', d['align'], ink)
+            'rtl' if rtl else 'ltr', css_align(d['align'], rtl), ink)
         # First on a scratch page: how much room is left, so the block can be centred vertically.
         scratch = pymupdf.open(); sp = scratch.new_page(width=W, height=H)
         spare, scale = sp.insert_htmlbox(inner, body, css=css, archive=_arch(), scale_low=0)
@@ -447,49 +497,55 @@ def _digits(s, rtl):
 def _dir(text, doc_rtl):
     """Per-block direction: a Latin paragraph inside a Dari document reads left to right."""
     r = is_rtl(text) if re.search(r'[^\W\d_]', text or '', re.U) else doc_rtl
-    return ' style="direction:%s;text-align:%s"' % (('rtl', 'right') if r else ('ltr', 'left'))
+    return ' style="direction:%s;text-align:%s"' % (('rtl', css_align('right', True)) if r else ('ltr', 'left'))
+
+
+def _tx(text, doc_rtl=True):
+    """Inline HTML of one block, with its formulas in the right order when the block is right-to-left."""
+    r = is_rtl(text) if re.search(r'[^\W\d_]', text or '', re.U) else doc_rtl
+    return _inline('**'.join(isolate_ltr(x) for x in str(text or '').split('**'))) if r else _inline(text)
 
 
 def _pdf_html(spec, rtl):
     ac = spec['accent']
     parts = []
     if spec['title']:
-        parts.append('<h1 class="doc-title">%s</h1>' % _inline(spec['title']))
+        parts.append('<h1 class="doc-title"%s>%s</h1>' % (_dir(spec['title'], rtl), _tx(spec['title'], rtl)))
     if spec['subtitle']:
-        parts.append('<p class="doc-sub">%s</p>' % _inline(spec['subtitle']))
+        parts.append('<p class="doc-sub"%s>%s</p>' % (_dir(spec['subtitle'], rtl), _tx(spec['subtitle'], rtl)))
     if spec['title'] or spec['subtitle']:
         parts.append('<div class="rule"></div>')
     for b in spec['blocks']:
         t = b['type']
         if t == 'heading':
-            parts.append('<h%d%s>%s</h%d>' % (b['level'] + 1, _dir(b['text'], rtl), _inline(b['text']), b['level'] + 1))
+            parts.append('<h%d%s>%s</h%d>' % (b['level'] + 1, _dir(b['text'], rtl), _tx(b['text'], rtl), b['level'] + 1))
         elif t == 'paragraph':
             for para in re.split(r'\n{2,}', b['text']):
                 if para.strip():
-                    parts.append('<p%s>%s</p>' % (_dir(para, rtl), _inline(para.strip())))
+                    parts.append('<p%s>%s</p>' % (_dir(para, rtl), _tx(para.strip(), rtl)))
         elif t == 'list':
-            tag = 'ol' if b['ordered'] else 'ul'
-            parts.append('<%s>%s</%s>' % (tag, ''.join('<li%s>%s</li>' % (_dir(i, rtl), _inline(i)) for i in b['items']), tag))
+            for k, item in enumerate(b['items'], 1):          # written by hand: the engine puts the numbers of a Dari list on the wrong side
+                mark = (_digits(str(k), rtl) + '. ') if b['ordered'] else '• '
+                side = 'right' if 'rtl' in _dir(item, rtl) else 'left'
+                parts.append('<p class="li"%s;padding-%s:14pt">%s%s</p>' % (_dir(item, rtl)[:-1], side, mark, _tx(item, rtl)))
         elif t == 'table':
             cols = max([len(b['headers'])] + [len(r) for r in b['rows']] or [1])
             order = (lambda cells: cells[::-1]) if rtl else (lambda cells: cells)   # first column on the right in Dari
-            head = ''.join('<th%s>%s</th>' % (_dir(c, rtl), _inline(c)) for c in order(b['headers'] + [''] * (cols - len(b['headers'])))) if b['headers'] else ''
-            body = ''.join('<tr>%s</tr>' % ''.join('<td%s>%s</td>' % (_dir(c, rtl), _inline(c)) for c in order(r + [''] * (cols - len(r)))) for r in b['rows'])
-            cap = '<p class="cap">%s</p>' % _inline(b['caption']) if b['caption'] else ''
+            head = ''.join('<th%s>%s</th>' % (_dir(c, rtl), _tx(c, rtl)) for c in order(b['headers'] + [''] * (cols - len(b['headers'])))) if b['headers'] else ''
+            body = ''.join('<tr>%s</tr>' % ''.join('<td%s>%s</td>' % (_dir(c, rtl), _tx(c, rtl)) for c in order(r + [''] * (cols - len(r)))) for r in b['rows'])
+            cap = '<p class="cap"%s>%s</p>' % (_dir(b['caption'], rtl), _tx(b['caption'], rtl)) if b['caption'] else ''
             parts.append('%s<table>%s%s</table>' % (cap, ('<tr>%s</tr>' % head) if head else '', body))
         elif t == 'poem':
             lines = '<br>'.join(_inline(l) for l in b['lines'])
             poet = '<p class="poet">%s</p>' % _inline(b['poet']) if b['poet'] else ''
             parts.append('<div class="poem">%s</div>%s' % (lines, poet))
         elif t == 'quote':
-            who = '<p class="qa">%s</p>' % _inline(b['author']) if b['author'] else ''
-            parts.append('<blockquote>%s</blockquote>%s' % (_inline(b['text']), who))
+            who = '<p class="qa"%s>%s</p>' % (_dir(b['author'], rtl), _tx(b['author'], rtl)) if b['author'] else ''
+            parts.append('<blockquote%s>%s</blockquote>%s' % (_dir(b['text'], rtl), _tx(b['text'], rtl), who))
         elif t == 'divider':
             parts.append('<div class="rule"></div>')
-    d = 'rtl' if rtl else 'ltr'
-    al = 'right' if rtl else 'left'
     css = BASE_CSS + f"""
-body {{font-size: 11.5pt; line-height: 1.7; color: #1e2a25; direction: {d}; text-align: {al};}}
+body {{font-size: 11.5pt; line-height: 1.7; color: #1e2a25;}}
 h1.doc-title {{font-size: 26pt; color: {ac}; margin: 0 0 2pt 0; line-height: 1.35;}}
 p.doc-sub {{font-size: 13pt; color: #5d6b64; margin: 0 0 6pt 0;}}
 div.rule {{border-bottom: 1.5pt solid {GOLD}; margin: 6pt 0 12pt 0; height: 0;}}
@@ -497,10 +553,10 @@ h2 {{font-size: 18pt; color: {ac}; margin: 16pt 0 4pt 0; line-height: 1.4;}}
 h3 {{font-size: 14.5pt; color: #25443a; margin: 12pt 0 3pt 0; line-height: 1.4;}}
 h4 {{font-size: 12.5pt; color: #25443a; margin: 10pt 0 2pt 0;}}
 p {{margin: 0 0 7pt 0;}}
-li {{margin: 0 0 3pt 0;}}
+p.li {{margin: 0 0 3pt 0;}}
 table {{width: 100%; border-collapse: collapse; margin: 6pt 0 10pt 0;}}
-th {{background-color: {ac}; color: #ffffff; padding: 5pt 6pt; border: 0.7pt solid {ac}; font-weight: bold; text-align: {al};}}
-td {{padding: 4.5pt 6pt; border: 0.7pt solid #b9c4be; text-align: {al};}}
+th {{background-color: {ac}; color: #ffffff; padding: 5pt 6pt; border: 0.7pt solid {ac}; font-weight: bold;}}
+td {{padding: 4.5pt 6pt; border: 0.7pt solid #b9c4be;}}
 p.cap {{color: #5d6b64; font-size: 10pt; margin: 8pt 0 2pt 0;}}
 div.poem {{font-family: amiri; font-size: 16pt; line-height: 2.0; text-align: center; margin: 10pt 20pt 2pt 20pt; direction: rtl; color: #1b3d31;}}
 p.poet {{text-align: center; color: {GOLD}; font-size: 10.5pt; margin: 0 0 10pt 0;}}
@@ -560,7 +616,9 @@ def build_docx(spec):
     sec.top_margin = sec.bottom_margin = Cm(2.2)
     if rtl:
         sectpr = sec._sectPr
-        el = OxmlElement('w:bidi'); sectpr.append(el)
+        el = OxmlElement('w:bidi')
+        grid = sectpr.find(qn('w:docGrid'))
+        grid.addprevious(el) if grid is not None else sectpr.append(el)
 
     def style_font(style, size, bold=False, color=None):
         style.font.name = 'Arial'; style.font.size = Pt(size); style.font.bold = bold
@@ -584,32 +642,40 @@ def build_docx(spec):
     for name, size in (('Heading 1', 20), ('Heading 2', 16), ('Heading 3', 13.5), ('Title', 26)):
         style_font(doc.styles[name], size, True, ac)
 
-    def para_rtl(p, align=None):
-        ppr = p._p.get_or_add_pPr()
-        if rtl:
-            ppr.append(OxmlElement('w:bidi'))
-        if align == 'center':
-            p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        else:
-            p.alignment = WD_ALIGN_PARAGRAPH.RIGHT if rtl else WD_ALIGN_PARAGRAPH.LEFT
+    def is_r(text):                       # an English paragraph inside a Dari document stays left to right
+        return is_rtl(text) if re.search(r'[^\W\d_]', str(text or ''), re.U) else rtl
+
+    def para_rtl(p, align=None, text=None):
+        ppr, r = p._p.get_or_add_pPr(), rtl if text is None else is_r(text)
+        if r:                             # Word wants its settings in a fixed order: bidi before spacing, indents and alignment
+            el = OxmlElement('w:bidi')
+            after = next((c for c in ppr if c.tag in (qn('w:spacing'), qn('w:ind'), qn('w:jc'), qn('w:outlineLvl'), qn('w:rPr'))), None)
+            after.addprevious(el) if after is not None else ppr.append(el)
+        # in a right-to-left paragraph Word's "left" means the START of the line, which is the right side ("right" put every line on the left)
+        p.alignment = WD_ALIGN_PARAGRAPH.CENTER if align == 'center' else WD_ALIGN_PARAGRAPH.LEFT
 
     def add_runs(p, text, size=None, color=None, bold_all=False, font=None):
-        tokens = re.split(r'(\*\*.+?\*\*)', str(text))
-        for tk in tokens:
-            if not tk:
-                continue
+        r = is_r(text)
+        pieces = []
+        for tk in re.split(r'(\*\*.+?\*\*)', str(text)):
             b = tk.startswith('**') and tk.endswith('**') and len(tk) > 4
-            run = p.add_run(tk[2:-2] if b else tk)
+            tk = tk[2:-2] if b else tk
+            pieces += [(x, b) for x in (re.split('(\u202d.*?\u202c)', isolate_ltr(tk)) if r else [tk]) if x]      # each formula is a left-to-right run of its own
+        for tk, b in pieces:
+            run = p.add_run(tk)
             run.bold = bool(b or bold_all)
             if size:
                 run.font.size = Pt(size)
             if color is not None:
                 run.font.color.rgb = color
             rpr = run._r.get_or_add_rPr()
-            if rtl:
-                rpr.append(OxmlElement('w:rtl'))
+            if r:
                 if run.bold:
-                    rpr.append(OxmlElement('w:bCs'))
+                    rpr.find(qn('w:b')).addnext(OxmlElement('w:bCs'))
+                if size:
+                    sz = OxmlElement('w:szCs'); sz.set(qn('w:val'), str(int(size * 2))); rpr.find(qn('w:sz')).addnext(sz)
+                if not tk.startswith('\u202d'):
+                    rpr.append(OxmlElement('w:rtl'))
             if font:
                 run.font.name = font
                 rf = rpr.find(qn('w:rFonts'))
@@ -617,33 +683,33 @@ def build_docx(spec):
                     rf.set(qn(a), font)
 
     if spec['title']:
-        p = doc.add_paragraph(style='Title'); para_rtl(p); add_runs(p, spec['title'], 26, ac, True)
+        p = doc.add_paragraph(style='Title'); para_rtl(p, text=spec['title']); add_runs(p, spec['title'], 26, ac, True)
     if spec['subtitle']:
-        p = doc.add_paragraph(); para_rtl(p); add_runs(p, spec['subtitle'], 13, RGBColor(0x5d, 0x6b, 0x64))
+        p = doc.add_paragraph(); para_rtl(p, text=spec['subtitle']); add_runs(p, spec['subtitle'], 13, RGBColor(0x5d, 0x6b, 0x64))
     for b in spec['blocks']:
         t = b['type']
         if t == 'heading':
-            p = doc.add_paragraph(style='Heading %d' % b['level']); para_rtl(p); add_runs(p, b['text'], None, ac, True)
+            p = doc.add_paragraph(style='Heading %d' % b['level']); para_rtl(p, text=b['text']); add_runs(p, b['text'], None, ac, True)
         elif t == 'paragraph':
             for para in re.split(r'\n{2,}', b['text']):
                 if para.strip():
-                    p = doc.add_paragraph(); para_rtl(p); add_runs(p, para.strip())
+                    p = doc.add_paragraph(); para_rtl(p, text=para); add_runs(p, para.strip())
         elif t == 'list':
             for n, item in enumerate(b['items'], 1):
-                p = doc.add_paragraph(); para_rtl(p)
+                p = doc.add_paragraph(); para_rtl(p, text=item)
                 p.paragraph_format.space_after = Pt(3)
                 marker = _digits('%d. ' % n, rtl) if b['ordered'] else '•  '
-                add_runs(p, marker + item)
+                add_runs(p, marker); add_runs(p, item)
         elif t == 'table':
             cols = max([len(b['headers'])] + [len(r) for r in b['rows']] or [1])
             tbl = doc.add_table(rows=0, cols=cols)
             tbl.style = 'Table Grid'
             if rtl:
-                tblpr = tbl._tbl.tblPr; tblpr.append(OxmlElement('w:bidiVisual'))
+                tblpr = tbl._tbl.tblPr; tblpr.find(qn('w:tblStyle')).addnext(OxmlElement('w:bidiVisual'))
             if b['headers']:
                 cells = tbl.add_row().cells
                 for i in range(cols):
-                    cp = cells[i].paragraphs[0]; para_rtl(cp)
+                    cp = cells[i].paragraphs[0]; para_rtl(cp, text=(b['headers'] + [''] * cols)[i])
                     add_runs(cp, (b['headers'] + [''] * cols)[i], 11, RGBColor(255, 255, 255), True)
                     tcpr = cells[i]._tc.get_or_add_tcPr(); shd = OxmlElement('w:shd')
                     shd.set(qn('w:val'), 'clear'); shd.set(qn('w:color'), 'auto'); shd.set(qn('w:fill'), spec['accent'].lstrip('#')[:6].ljust(6, '0'))
@@ -651,7 +717,7 @@ def build_docx(spec):
             for r in b['rows']:
                 cells = tbl.add_row().cells
                 for i in range(cols):
-                    cp = cells[i].paragraphs[0]; para_rtl(cp); add_runs(cp, (r + [''] * cols)[i], 11)
+                    cp = cells[i].paragraphs[0]; para_rtl(cp, text=(r + [''] * cols)[i]); add_runs(cp, (r + [''] * cols)[i], 11)
             doc.add_paragraph()
         elif t == 'poem':
             for line in b['lines']:
@@ -662,12 +728,12 @@ def build_docx(spec):
             if b['poet']:
                 p = doc.add_paragraph(); para_rtl(p, 'center'); add_runs(p, b['poet'], 10.5, RGBColor(0xb8, 0x89, 0x3b))
         elif t == 'quote':
-            p = doc.add_paragraph(); para_rtl(p); p.paragraph_format.left_indent = Cm(1); p.paragraph_format.right_indent = Cm(1)
+            p = doc.add_paragraph(); para_rtl(p, text=b['text']); p.paragraph_format.left_indent = Cm(1); p.paragraph_format.right_indent = Cm(1)
             add_runs(p, b['text'], 11.5, RGBColor(0x33, 0x42, 0x3b))
             for r in p.runs:
                 r.italic = True
             if b['author']:
-                p = doc.add_paragraph(); para_rtl(p); add_runs(p, b['author'], 10, RGBColor(0x5d, 0x6b, 0x64))
+                p = doc.add_paragraph(); para_rtl(p, text=b['author']); add_runs(p, b['author'], 10, RGBColor(0x5d, 0x6b, 0x64))
         elif t == 'pagebreak':
             doc.add_page_break()
     doc.core_properties.title = spec['title'][:200]

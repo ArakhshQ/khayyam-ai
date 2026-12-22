@@ -5,13 +5,19 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="csrf-token" content="{{ csrf_token() }}">
   <meta name="theme-color" content="#0a2b23">
-  <script src="/static/main.js?v=20261131"></script>
+  <script src="/static/main.js?v=20261222"></script>
   <title>صنف درس — خیام</title>
+  <meta name="description" content="هر موضوعی را با استاد شخصی بیاموزید: تخته، تصویر، تمرین و صدا.">
+  <link rel="canonical" href="{{ public_url }}/tutor">
+  <meta property="og:type" content="website"><meta property="og:site_name" content="خیام"><meta property="og:locale" content="fa_AF">
+  <meta property="og:title" content="استاد خیام — صنف زنده با تخته"><meta property="og:description" content="هر موضوعی را با استاد شخصی بیاموزید: تخته، تصویر، تمرین و صدا.">
+  <meta property="og:url" content="{{ public_url }}/tutor"><meta property="og:image" content="{{ public_url }}/static/img/og.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="preload" href="/static/fonts/vazirmatn-var.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/khayyam.css?v=20261131">
-  <link rel="stylesheet" href="/static/chat.css?v=20261216">
-  <link rel="stylesheet" href="/static/tutor.css?v=20261216">
+  <link rel="stylesheet" href="/static/chat.css?v=20261222">
+  <link rel="stylesheet" href="/static/tutor.css?v=20261222">
   <link rel="stylesheet" href="/static/think_pick.css?v=20261216">
 </head>
 <body class="app on-light tutor-page">
@@ -62,6 +68,7 @@
         <div class="course-count" id="course-count"></div>
       </div>
       <div class="sidebar-list lesson-list" id="lesson-list"></div>
+      <a class="class-notes" id="class-notes" href="#" download><svg aria-hidden="true" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M12 4v11m0 0 4-4m-4 4-4-4M5 19h14"/></svg>یادداشت‌های صنف (PDF)</a>
     </div>
 
     <div class="side-label">صنف‌های من</div>
@@ -242,9 +249,9 @@
 <script src="/static/board_student.js?v=20261131"></script>
 <script>window.__LIVE_VOICE = {{ "true" if live_voice else "false" }}; window.KHY_CLASS_ENGINE = {{ (class_engine or "realtime")|tojson }};</script>
 <script src="/static/realtime_ws.js?v=20261131"></script>
-<script src="/static/tutor_live.js?v=20261206"></script>
-<script src="/static/tutor_glive.js?v=20261208"></script>
-<script src="/static/tutor.js?v=20261216"></script>
+<script src="/static/tutor_live.js?v=20261222"></script>
+<script src="/static/tutor_glive.js?v=20261222"></script>
+<script src="/static/tutor.js?v=20261222"></script>
 <script src="/static/think_pick.js?v=20261216"></script>
 </body>
 </html>

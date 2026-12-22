@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0a2b23">
+  <meta name="robots" content="noindex">
+  <title>{{ title }} — خیام</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/khayyam.css?v=20261131">
+  <link rel="stylesheet" href="/static/light.css?v=20261020">
+  <style>.er{min-height:100vh;min-height:100dvh;display:grid;place-content:center;justify-items:center;gap:14px;padding:24px;text-align:center}
+    .er b{font-size:15px;color:#8a6a1f;letter-spacing:.04em}.er h1{font-size:26px;margin:0}.er p{margin:0;max-width:34ch;line-height:1.9;color:#44574f}
+    .er div{display:flex;gap:10px;margin-top:8px;flex-wrap:wrap;justify-content:center}</style>
+</head>
+<body class="light on-light">
+<main class="er">
+  <b>خطای {{ code|string|replace('0','۰')|replace('1','۱')|replace('3','۳')|replace('4','۴')|replace('5','۵') }}</b>
+  <h1>{{ title }}</h1>
+  <p>{{ message }}</p>
+  <div><a class="btn btn-ghost" href="/">خانه</a><a class="btn btn-ghost" href="/chat">گفتگو با خیام</a></div>
+</main>
+</body>
+</html>

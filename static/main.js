@@ -52,7 +52,7 @@
       // a lone bracket or punctuation, or plain Dari-digit numbers, need nothing
       if (core && MD_STRONG.test(core)) {
         buf += lead; if (buf) out.push({ t: buf, math: false }); buf = '';
-        out.push({ t: core, math: true, formula: MD_FORMULA.test(core) });
+        out.push({ t: core, math: true, formula: MD_FORMULA.test(core) && !/^[0-9۰-۹.,:%\/\-]*$/.test(core) });      // a plain number, date or time in a sentence is not a formula chip
         buf = tail;
       } else buf += run;
       i = j;
@@ -77,7 +77,7 @@
       var w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null), nodes = [], t;
       while ((t = w.nextNode())) {
         var p = t.parentNode;
-        if (p && p.closest && p.closest('code, pre, .mx, .mxw, a, script, style')) continue;
+        if (p && p.closest && p.closest('code, pre, .mx, .mxw, .tex, a, script, style')) continue;
         if (MD_STRONG.test(t.nodeValue)) nodes.push(t);
       }
       nodes.forEach(function (node) {
@@ -93,10 +93,71 @@
     }
   };
 
+  /* ───── typeset formulas ($$ ... $$, \\[ ... \\], \\( ... \\), $ ... $) ─────
+     The library (KaTeX, on our own server) is fetched only when a formula appears for the first time; until it is there the formula
+     shows as its source, then it is drawn in place. */
+  var texWait = false;
+  function texHtml(src, block) {
+    if (window.katex) {
+      try { return window.katex.renderToString(src, { displayMode: block, throwOnError: false, trust: false, strict: 'ignore', maxExpand: 200, maxSize: 20 }); } catch (e) {}
+    } else if (!texWait) {
+      texWait = true;
+      var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = '/static/vendor/katex/katex.min.css?v=16'; document.head.appendChild(l);
+      var sc = document.createElement('script'); sc.src = '/static/vendor/katex/katex.min.js?v=16';
+      sc.onload = function () {
+        document.querySelectorAll('.tex:not(.done)').forEach(function (el) {
+          el.innerHTML = texHtml(el.getAttribute('data-tex'), el.classList.contains('tex-b')); el.classList.add('done');
+        });
+      };
+      sc.onerror = function () { texWait = false; };
+      document.head.appendChild(sc);
+    }
+    return '<code>' + window.escapeHtml(src) + '</code>';
+  }
+  var TEX = /(```[\s\S]*?(?:```|$)|`[^`\n]+`)|\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|\$(?![\s\d][^$\n]*?\s\$)([^\s$](?:[^$\n]{0,160}?[^\s$\\])?)\$(?!\d)/g;
+  // a formula's place in the text while markdown is worked out: private characters, which no other step touches
+  function tok(i) { return '\uE000' + String.fromCharCode(0xE100 + i) + '\uE001'; }
+  function cutTex(text, keep) {
+    return text.replace(TEX, function (m, code, a, b, c, d) {
+      if (code) return m;
+      if (d != null && !/[\\^_=+*\/{}<>-]|^[A-Za-z]$/.test(d)) return m;              // "$5 and $6" is money, not maths
+      var src = (a || b || c || d || '').trim(); if (!src || keep.length > 1500) return m;
+      keep.push({ s: src, b: a != null || b != null });
+      return a != null || b != null ? '\n\n' + tok(keep.length - 1) + '\n\n' : tok(keep.length - 1);
+    });
+  }
+  function putTex(html, keep) {              // only in text, never inside an attribute (a link's address)
+    var box = document.createElement('div'); box.innerHTML = html;
+    var RE = /\uE000([\uE100-\uEFFF])\uE001/, at = function (c) { return keep[c.charCodeAt(0) - 0xE100]; };
+    var back = function (v) { return v.replace(/\uE000([\uE100-\uEFFF])\uE001/g, function (m, c) { return at(c) ? at(c).s : ''; }); };
+    box.querySelectorAll('[href],[src],[title],[alt]').forEach(function (el) {
+      ['href', 'src', 'title', 'alt'].forEach(function (k) { var v = el.getAttribute(k); if (v && RE.test(v)) el.setAttribute(k, back(v)); });
+    });
+    var w = document.createTreeWalker(box, NodeFilter.SHOW_TEXT, null), nodes = [], t;
+    while ((t = w.nextNode())) if (RE.test(t.nodeValue)) nodes.push(t);
+    nodes.forEach(function (node) {
+      var frag = document.createDocumentFragment();
+      node.nodeValue.split(/(\uE000[\uE100-\uEFFF]\uE001)/).forEach(function (part) {
+        var m = RE.exec(part), k = m && at(m[1]);
+        if (!k) { if (part) frag.appendChild(document.createTextNode(part)); return; }
+        var el = document.createElement('span'); el.dir = 'ltr'; el.className = 'tex' + (k.b ? ' tex-b' : '') + (window.katex ? ' done' : '');
+        el.setAttribute('data-tex', k.s); el.innerHTML = texHtml(k.s, k.b); frag.appendChild(el);
+      });
+      node.parentNode.replaceChild(frag, node);
+    });
+    return box.innerHTML;
+  }
+
   var hookInstalled = false;
   window.renderMarkdown = function (text) {
+    var keep = [];
     text = String(text == null ? '' : text);
     if (!window.marked || !window.DOMPurify) return window.escapeHtml(text).replace(/\n/g, '<br>');
+    if (text.indexOf('$') >= 0 || text.indexOf('\\(') >= 0 || text.indexOf('\\[') >= 0) text = cutTex(text.replace(/[\uE000-\uEFFF]/g, ''), keep);
+    var html = markdownHtml(text);
+    return keep.length ? putTex(html, keep) : html;
+  };
+  function markdownHtml(text) {
     if (!hookInstalled) {
       hookInstalled = true;
       DOMPurify.addHook('afterSanitizeAttributes', function (node) {
@@ -109,5 +170,5 @@
     var clean = DOMPurify.sanitize(marked.parse(text), { USE_PROFILES: { html: true } });
     if (!/[\u0600-\u06FF]/.test(text)) return clean;                // no Dari: nothing to reorder
     try { var box = document.createElement('div'); box.innerHTML = clean; window.MathDir.wrapIn(box); return box.innerHTML; } catch (e) { return clean; }
-  };
+  }
 })();

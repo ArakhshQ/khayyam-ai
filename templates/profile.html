@@ -5,14 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="csrf-token" content="{{ csrf_token() }}">
   <meta name="theme-color" content="#0a2b23">
-  <script src="/static/main.js?v=20261131"></script>
+  <script src="/static/main.js?v=20261222"></script>
   <script src="/static/personality.js?v=20261204"></script>
   <title>پروفایل — خیام</title>
   <link rel="preload" href="/static/fonts/vazirmatn-var.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/khayyam.css?v=20261131">
   <link rel="stylesheet" href="/static/light.css?v=20261020">
-  <style>.pf-persona{margin-bottom:8px}.pf-persona-desc{margin:8px 0 12px;color:var(--ink-soft,#44574f);font-size:14px;line-height:1.7}</style>
+  <style>.pf-box{margin-bottom:8px}.pf-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.pf-row input{flex:1;min-width:180px;padding:11px 14px;border-radius:12px;border:1px solid var(--line-light);background:#fff;color:var(--ink);font:inherit;font-size:16px}.pf-mem{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:8px}.pf-mem li{display:flex;align-items:center;gap:10px;padding:10px 14px;border:1px solid var(--line-light);border-radius:12px}.pf-mem li span{flex:1;min-width:0;overflow-wrap:anywhere;line-height:1.7}.pf-none{color:var(--ink-soft,#44574f)}.pf-danger{color:#a5392c!important;border-color:rgba(165,57,44,.4)!important}.pf-danger-fill{background:#a5392c;color:#fff}.pf-err{color:#a5392c;margin:8px 0 0;min-height:1.4em}#del-form{margin-top:14px}
+  .pf-persona{margin-bottom:8px}.pf-persona-desc{margin:8px 0 12px;color:var(--ink-soft,#44574f);font-size:14px;line-height:1.7}</style>
 </head>
 <body class="light on-light">
 
@@ -53,6 +54,23 @@
 
   <h2 class="pf-title">گفتگوهای ذخیره‌شده</h2>
   <div class="conv-list" id="conv-list"><div class="loading">در حال بارگذاری…</div></div>
+
+  <h2 class="pf-title">چیزهایی که خیام به یاد دارد</h2>
+  <section class="pl pf-box">
+    <p class="pf-persona-desc">وقتی در گفتگو می‌گویید «یادت باشد…»، این‌جا نگه داشته می‌شود و در گفتگوهای بعدی به کار می‌رود. هر کدام را خواستید پاک کنید. (آنچه استاد از صنف‌ها می‌داند در صفحهٔ استاد است.)</p>
+    <ul class="pf-mem" id="mem-list"></ul>
+    <form class="pf-row" id="mem-form"><input type="text" id="mem-text" maxlength="300" placeholder="مثلاً: نام من احمد است و صنف دهم هستم" aria-label="یادداشت تازه"><button class="btn btn-ghost" type="submit">افزودن</button></form>
+  </section>
+
+  <h2 class="pf-title">حساب و اطلاعات من</h2>
+  <section class="pl pf-box">
+    <div class="pf-row"><a class="btn btn-ghost" href="/api/account/export" download>دانلود همهٔ اطلاعات من</a><button class="btn btn-ghost pf-danger" type="button" id="del-open">حذف حساب</button></div>
+    <form id="del-form" hidden>
+      <p class="pf-persona-desc">حساب، گفتگوها، صنف‌ها، عکس‌ها، یادداشت‌ها و پلان شما برای همیشه پاک می‌شود و برگشت ندارد. برای تأیید رمز عبور خود را بنویسید.</p>
+      <div class="pf-row"><input type="password" id="del-pass" autocomplete="current-password" placeholder="رمز عبور" aria-label="رمز عبور" required><button class="btn pf-danger-fill" type="submit">برای همیشه حذف کن</button><button class="btn btn-ghost" type="button" id="del-cancel">منصرف شدم</button></div>
+      <p class="pf-err" id="del-err" role="alert"></p>
+    </form>
+  </section>
 </main>
 
 <nav class="bottom-nav">
@@ -210,7 +228,46 @@
     loadConversations();
   }
 
-  loadUser();
+  // ── what Khayyam remembers ──
+async function loadMemories() {
+  const list = document.getElementById('mem-list');
+  try {
+    const rows = await (await fetch('/api/memories')).json();
+    list.innerHTML = '';
+    if (!rows.length) { list.innerHTML = '<li class="pf-none">هنوز چیزی ذخیره نشده است.</li>'; return; }
+    rows.forEach(m => {
+      const li = document.createElement('li'), t = document.createElement('span'), b = document.createElement('button');
+      t.textContent = m.content; t.dir = 'auto'; b.type = 'button'; b.className = 'conv-del'; b.innerHTML = ICON_X; b.setAttribute('aria-label', 'پاک کردن این یادداشت');
+      b.addEventListener('click', async () => { b.disabled = true; await fetch('/api/memories/' + m.id, { method: 'DELETE' }); loadMemories(); });
+      li.appendChild(t); li.appendChild(b); list.appendChild(li);
+    });
+  } catch (e) { list.innerHTML = '<li class="pf-none">بارگذاری نشد. صفحه را تازه کنید.</li>'; }
+}
+document.getElementById('mem-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const box = document.getElementById('mem-text'), content = box.value.trim(); if (!content) return;
+  const d = await (await fetch('/api/memories', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content }) })).json();
+  if (d.success) { box.value = ''; loadMemories(); } else alert(d.error || 'ذخیره نشد.');
+});
+loadMemories();
+
+// ── deleting the account ──
+const delForm = document.getElementById('del-form'), delErr = document.getElementById('del-err');
+document.getElementById('del-open').addEventListener('click', () => { delForm.hidden = false; document.getElementById('del-pass').focus(); });
+document.getElementById('del-cancel').addEventListener('click', () => { delForm.hidden = true; delErr.textContent = ''; document.getElementById('del-pass').value = ''; });
+delForm.addEventListener('submit', async e => {
+  e.preventDefault(); delErr.textContent = '';
+  const btn = delForm.querySelector('[type=submit]'); btn.disabled = true;
+  try {
+    const r = await fetch('/api/account/delete', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: document.getElementById('del-pass').value }) });
+    const d = await r.json().catch(() => ({}));
+    if (r.ok && d.success) { window.location.href = '/'; return; }
+    delErr.textContent = d.error || 'حذف نشد. دوباره تلاش کنید.';
+  } catch (_) { delErr.textContent = 'ارتباط برقرار نشد. دوباره تلاش کنید.'; }
+  btn.disabled = false;
+});
+
+loadUser();
   loadConversations();
 </script>
 </body>

@@ -177,6 +177,19 @@
     });
   }
 
+  /* the notes of the class as a PDF: fetched here so that «nothing yet» is a sentence, not an error page */
+  if ($('class-notes')) $('class-notes').addEventListener('click', function (e) {
+    e.preventDefault(); var a = this; if (a.dataset.busy) return; a.dataset.busy = '1'; a.classList.add('busy');
+    fetch(a.href).then(function (r) {
+      if (!r.ok) return r.json().then(function (d) { throw new Error(d.error); });
+      return r.blob().then(function (b) {
+        var u = URL.createObjectURL(b), l = document.createElement('a'); l.href = u; l.download = 'khayyam-' + (cls ? cls.id : 'class') + '.pdf'; document.body.appendChild(l); l.click(); l.remove();
+        setTimeout(function () { URL.revokeObjectURL(u); }, 30000);
+      });
+    }).catch(function (err) { toast(err && err.message && /[\u0600-\u06FF]/.test(err.message) ? err.message : 'یادداشت‌ها آماده نشد. دوباره تلاش کنید.'); })
+      .then(function () { delete a.dataset.busy; a.classList.remove('busy'); });
+  });
+
   /* ───────── the sidebar ───────── */
   function renderPath() {
     renderClassBar();
@@ -197,6 +210,7 @@
     });
     var n = Math.max(1, out.length);
     $('course-count').textContent = 'مرحلهٔ ' + faNum(Math.min(cls.step + 1, n)) + ' از ' + faNum(n);
+    var nb = $('class-notes'); if (nb) nb.href = '/api/class/' + cls.id + '/notes.pdf';
     $('course-progress-fill').style.width = (Math.min(cls.step, n) / n * 100) + '%';
   }
   function renderSaved() {
@@ -798,9 +812,15 @@
         else if (s === 'connect') Stat.busy('voice', 'در حال برقراری ارتباط صوتی…', 0, 60000);
       },
       onWork: function (kind, on) {
-        var txt = { look: 'استاد تصویر را دقیق نگاه می‌کند…', poem: 'استاد شعر را در مجموعه می‌جوید…', start: 'استاد درس را آماده می‌کند…', search: 'استاد در وب جستجو می‌کند…', picture: 'استاد تصویر را آماده می‌کند…', expert: 'استاد مسئله را دقیق حل می‌کند…', quiz: 'استاد تمرین را آماده می‌کند…' }[kind];
+        var txt = { look: 'استاد تصویر را دقیق نگاه می‌کند…', poem: 'استاد شعر را در مجموعه می‌جوید…', start: 'استاد درس را آماده می‌کند…', search: 'استاد در وب جستجو می‌کند…', picture: 'استاد تصویر را آماده می‌کند…', expert: 'استاد مسئله را دقیق حل می‌کند…', file: 'استاد فایل را آماده می‌کند…', quiz: 'استاد تمرین را آماده می‌کند…' }[kind];
         if (!txt) return;
         if (on) Stat.busy('work-' + kind, txt, 500, 40000); else Stat.clear('work-' + kind);
+      },
+      onFile: function (f) {              // a worksheet or notes the teacher made: a download card in the class chat
+        var a = document.createElement('a'); a.className = 'media-card file'; a.href = '/media/' + f.id + '?dl=1'; a.setAttribute('download', '');
+        [['ft', String(f.kind || '').toUpperCase()], ['fn', f.name || 'فایل'], ['fd', 'دانلود']].forEach(function (x) { var s = document.createElement('span'); s.className = x[0]; s.textContent = x[1]; a.appendChild(s); });
+        var strip = document.createElement('div'); strip.className = 'media-strip'; strip.appendChild(a);
+        addMessage('ai', 'فایل شما آماده است.', strip);
       },
       onQuiz: function (quiz, done) { showQuiz(quiz, done); },
       onNet: function (up) {

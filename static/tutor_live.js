@@ -759,6 +759,12 @@
         delete d.__status; delete d.item; return { call_id: it.call_id, output: d };
       }).catch(function () { return { call_id: it.call_id, output: { ok: false, error: 'could not make the picture, draw it on the board instead' } }; });
     }
+    if (it.name === 'calculate' || it.name === 'create_document') {
+      return post('/api/class/' + id + '/tool', { name: it.name, args: args }).then(function (d) {
+        (d.files || []).forEach(function (f) { if (self.o.onFile) self.o.onFile(f); });
+        return { call_id: it.call_id, output: d.output || { ok: false, error: d.error || 'not possible now' } };
+      }).catch(function () { return { call_id: it.call_id, output: { ok: false, error: it.name === 'calculate' ? 'work it out carefully yourself' : 'the file could not be made now; say so and go on' } }; });
+    }
     if (it.name === 'expert') {
       return post('/api/class/' + id + '/expert', { question: args.question, need: args.need }).then(function (d) {
         delete d.__status; return { call_id: it.call_id, output: d };

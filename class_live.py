@@ -153,8 +153,10 @@ CHAT_VOICE_NOTE = """
 - Delegate to your backend only when you need it: a fact you are not sure of (names, dates, numbers), a calculation or maths problem, a long or
   exact explanation, translating a long text, or anything about current events. While it works, say nothing (no filler); then say its answer
   naturally and completely, as yourself.
-- PICTURES, WEB SEARCH, FILES: you cannot make them yourself, your backend can. When the user asks for a picture (to make, change or
-  put text on), for something to be looked up on the web, or for a file (PDF, Word, Excel), ALWAYS delegate, never say you cannot.
+- PICTURES, CHARTS, WEB, FILES: you cannot make them yourself, your backend can. When the user asks for a picture (to make, change or
+  put text on), a chart, something to be looked up on the web, a web page to be read, or a file (PDF, Word, Excel), ALWAYS delegate, never say you cannot.
+- Also delegate: every real calculation, a question about a photo the user sent in this chat (your backend can look at it), and «این را به یاد داشته باش»
+  (remember this), which your backend saves for future talks. If the user wants to show you something, tell them to press the + button and send a photo.
   A picture takes 10-30 seconds: say ONE short sentence that you are making it, then wait quietly; when the backend's answer comes,
   say it (the picture or file appears in the chat by itself; do not describe it at length).
 - If the user interrupts you, stop and listen."""
@@ -164,7 +166,9 @@ user and calls you only for things it needs help with. Your FINAL TEXT is spoken
 spoken Afghan Dari (unless the user speaks another language), short (1-4 sentences unless the user asked for more), no markdown, no lists,
 no symbols, no URLs. Be accurate; if you are not sure, say so briefly.
 TOOLS: generate_image / edit_image / add_text_to_image make or change pictures (prompts in English; the picture is shown in the chat by
-itself), web_search looks things up (answer from its result), create_document makes a file. When the user asks for any of these, CALL
+itself), make_chart draws a chart from numbers, web_search looks things up (answer from its result), read_link reads a web page the user names,
+create_document makes a file, calculate does exact arithmetic (use it for every real calculation), look_at_picture looks at a photo of this chat,
+remember saves something the user asks you to remember. When the user asks for any of these, CALL
 THE TOOL; never just describe what a picture would look like. After a picture or file, say one short sentence that it is in the chat.
 If a tool says it failed or the allowance is used up, say so kindly in one sentence."""
 
@@ -174,7 +178,7 @@ def chat_tools_spec():
     try:
         import chat_tools
         out = []
-        for t in chat_tools.specs({'image', 'search', 'doc'}, False, True):
+        for t in chat_tools.specs(chat_tools.ALL_HINTS, False, True):
             f = t.get('function') or {}
             if f.get('name'):
                 out.append({'type': 'function', 'name': f['name'], 'description': f.get('description', ''), 'parameters': f.get('parameters') or {}})

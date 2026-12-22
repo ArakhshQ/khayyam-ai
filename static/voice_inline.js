@@ -201,7 +201,8 @@
       let res = { output: { ok: false, error: 'failed', message: 'Temporarily not possible.' }, markers: [] };
       s.tools = (s.tools || 0) + 1; s.lastAct = Date.now();
       const label = { generate_image: 'در حال ساختن تصویر...', edit_image: 'در حال ویرایش تصویر...', add_text_to_image: 'در حال نوشتن متن روی تصویر...',
-                      web_search: 'در حال جستجو در وب...', create_document: 'در حال ساختن فایل...' }[c.name] || 'در حال کار...';
+                      web_search: 'در حال جستجو در وب...', create_document: 'در حال ساختن فایل...', calculate: 'در حال حساب کردن...', make_chart: 'در حال کشیدن نمودار...',
+                      read_link: 'در حال خواندن صفحه...', look_at_picture: 'در حال دیدن عکس...', remember: 'در حال به یاد سپردن...' }[c.name] || 'در حال کار...';
       note(label, true);
       try {
         const r = await fetch('/api/voice/tool', { method: 'POST', headers: {'Content-Type': 'application/json'},
@@ -246,6 +247,23 @@
     } else if (t === 'error') {
       console.error('GPT-Live:', d.error);
     }
+  }
+  // a photo sent while talking: our server keeps it in this chat, and the backend is told to look at it
+  async function livePhoto(s, file) {
+    note('در حال فرستادن عکس...', true); s.lastAct = Date.now();
+    try {
+      const f = new FormData(); f.append('receipt', s.receipt || ''); f.append('image', file);
+      const r = await fetch('/api/voice/photo', { method: 'POST', body: f }), d = await r.json();
+      if (!r.ok) throw new Error(d.error || 'عکس فرستاده نشد.');
+      if (s.ut) liveTurn(s, 'user');
+      render('user', d.marker);
+      if (d.conversation_id && typeof window.khayyamVoiceSavedConversation === 'function') window.khayyamVoiceSavedConversation(d.conversation_id);
+      if (s.closed) return;
+      liveSend(s, { type: 'response.item.create', item: { type: 'message', role: 'user', content: [{ type: 'input_text', text:
+        '[page] The user has just sent a photo in this chat. Call look_at_picture now. If they already said what they want with it, do that; otherwise say in one short sentence what you see and ask what they would like to know.' }] } });
+      liveSend(s, { type: 'response.create' });
+      note('خیام عکس را می‌بیند...');
+    } catch (err) { note(err.message || 'عکس فرستاده نشد. دوباره تلاش کنید.', true); }
   }
   async function startLive(s, context) {
     s.live = true; s.bu = { input: 0, cached: 0, output: 0, responses: 0 }; s.liveSecs = 0; s.ut = null; s.at = null;
@@ -409,6 +427,8 @@
       await start(context);
     },
     isActive: () => !!state,
+    takesPhoto: () => !!(state && state.live && state.receipt && !state.ending),
+    photo: file => livePhoto(state, file),
     retrySave: () => { if (state) return flush(state); return recoverPending(); },
     stop: () => state ? stop(state) : Promise.resolve()
   };

@@ -424,3 +424,8 @@
 @media (max-width: 600px) { .class-main:has(#classroom[data-live]) .tp { display: none; } }
 .voice-out { opacity: .55; position: relative; }
 .voice-out::after { content: ''; position: absolute; inset: 22% 46%; border-radius: 2px; background: currentColor; transform: rotate(45deg); pointer-events: none; }
+
+.class-notes { display: flex; align-items: center; gap: 9px; margin: 8px 10px 4px; padding: 9px 13px; border-radius: 12px; border: 1px solid rgba(216, 178, 90, .3); color: var(--gold-hi); text-decoration: none; font-size: 13.5px; }
+.class-notes svg { width: 17px; height: 17px; flex: none; }
+.class-notes:hover { background: rgba(216, 178, 90, .12); }
+.class-notes.busy { opacity: .6; pointer-events: none; }

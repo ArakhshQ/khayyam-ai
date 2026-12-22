@@ -389,6 +389,20 @@ VOICE_TOOLS = [
      "parameters": {"type": "object", "properties": {
          "left_off": {"type": "string", "description": "exactly where the class is: the step, what the student can already do, what comes next, any open question or mistake to come back to (2-4 sentences, Dari or English)"}},
          "required": ["left_off"]}},
+    {"type": "function", "name": "calculate",
+     "description": "Exact arithmetic, instantly. Use it before you write or say the result of any calculation with large numbers, decimals, percentages, powers or several steps.",
+     "parameters": {"type": "object", "properties": {
+         "expressions": {"type": "array", "items": {"type": "string"}, "description": "e.g. \"15% of 2400\", \"1250*1.08^5\", \"sqrt(2)\", \"mean(12,15,9)\""},
+         "equation": {"type": "string", "description": "optional: e.g. \"2x+3=11\" or \"x+y=5; x-y=1\""}}}},
+    {"type": "function", "name": "create_document",
+     "description": "Make a file the student can download or print: a worksheet, homework, notes, a summary of the lesson, a vocabulary list. ONLY when the student asks for a file, PDF, Word, homework sheet or "
+                    "something to print. Write complete real content in Dari. The file appears in the class chat; then say one short sentence that it is there.",
+     "parameters": {"type": "object", "properties": {
+         "format": {"type": "string", "enum": ["pdf", "docx", "xlsx"]},
+         "filename": {"type": "string", "description": "short name without extension"},
+         "spec": {"type": "object", "description": "pdf/docx: {title, subtitle?, blocks:[{type:\"heading\",level:1-3,text} | {type:\"paragraph\",text} | {type:\"list\",ordered?,items:[]} | "
+                                                    "{type:\"table\",headers:[],rows:[[]]} | {type:\"divider\"}]}; formulas as plain text (x² + 3x = 10). xlsx: {sheets:[{name,headers:[],rows:[[]]}]}"}},
+         "required": ["format", "spec"]}},
     {"type": "function", "name": "end_class",
      "description": "Call this after your closing sentence when the student wants to stop for now. The class is saved so it can be resumed later. "
                     "When the student has just agreed to move on to a NEW class (a next level or next part), also give next_title and next_request so they can start it with one tap.",
@@ -416,6 +430,8 @@ VOICE_TOOLS_EXTRA = [
                                                               "label": {"type": "string", "description": "its short Dari name, e.g. هسته"}}, "required": ["part", "label"]}},
          "fresh": {"type": "boolean", "description": "true only when a shared picture you got did not fit: make a new one"}}, "required": ["topic", "prompt"]}},
 ]
+FILES_NOTE = ('FILES: when the student asks for homework to print, a worksheet or a PDF, call create_document. For the notes of this class there is also a ready button '
+              '«یادداشت‌های صنف (PDF)» in the side menu.')
 TOOLS_NOTE = ("TWO EXTRA TOOLS: web_search (look something up) and make_picture (create a picture for the board). They are slow and limited, so use them only when they truly help the lesson: "
               "tell the student in one short sentence what you are doing, then wait for the result. If a tool answers that the allowance is used up, say so kindly and teach without it. "
               "After make_picture, show the picture with the board tool (op image, the key you get back, id \"pic\").\n"
@@ -1581,6 +1597,46 @@ def register(app, *, db, limiter, login_required, current_user, metered, tier_of
     def _tool_env():
         return chat_tools.Env(db, current_user.id, metering.tool_tier(current_user), None, None, app.logger)
 
+    @app.route('/api/class/<int:cid>/notes.pdf')
+    @limiter.limit('20 per hour')
+    @login_required
+    def class_notes_pdf(cid):
+        """The class's notes to keep or print: what was written on the board."""
+        import io
+        import class_notes
+        import dari_text
+        from flask import send_file
+        cls = owned(cid)
+        spec = class_notes.build(cls) if cls else None
+        if not spec:
+            return jsonify(error='هنوز یادداشتی در این صنف نیست.' if cls else 'صنف پیدا نشد'), 404
+        try:
+            data, mime, ext = dari_text.build_document('pdf', spec)
+        except Exception:
+            app.logger.exception('class notes failed')
+            return jsonify(error='ساختن یادداشت‌ها ممکن نشد. دوباره تلاش کنید.'), 500
+        return send_file(io.BytesIO(data), mimetype=mime, as_attachment=True, download_name=media_store.safe_name(cls.title or 'class', ext), max_age=0)
+
+    @app.route('/api/class/<int:cid>/tool', methods=['POST'])
+    @limiter.limit('60 per hour')
+    @login_required
+    def class_tool(cid):
+        """A file for the student (create_document) or an exact calculation, asked for by the class teacher."""
+        if not owned(cid):
+            return jsonify(output={'ok': False, 'error': 'class not found'}), 404
+        d = request.get_json(silent=True) or {}
+        name, args = str(d.get('name') or ''), d.get('args') if isinstance(d.get('args'), dict) else {}
+        if name not in ('create_document', 'calculate') or len(json.dumps(args)) > 60000:
+            return jsonify(output={'ok': False, 'error': 'unknown tool'}), 400
+        env = chat_tools.Env(db, current_user.id, metering.tool_tier(current_user), None, None, app.logger)
+        out = chat_tools.run(env, name, json.dumps(args))
+        files = []
+        for m in env.media_ids:
+            row = media_store.get(db, m, with_data=False)
+            if row:
+                files.append({'id': m, 'kind': row['kind'], 'name': row['name']})
+        return jsonify(output=out, files=files)
+
     @app.route('/api/class/<int:cid>/search', methods=['POST'])
     @limiter.limit('30 per hour')
     @login_required
@@ -2039,7 +2095,7 @@ def register(app, *, db, limiter, login_required, current_user, metered, tier_of
         if mt:
             text += '\n\n' + mt
         opening = VOICE_CONTINUE if is_continued(cls, beats) else (VOICE_RESUME if resumed else VOICE_NEW)
-        prompt = (VOICE_SYSTEM + '\n\n' + OPS_REF + ('\n\n' + TOOLS_NOTE if gemini.available() else '') + '\n\n' + text + opening + long_class_note(len(beats))
+        prompt = (VOICE_SYSTEM + '\n\n' + FILES_NOTE + '\n\n' + OPS_REF + ('\n\n' + TOOLS_NOTE if gemini.available() else '') + '\n\n' + text + opening + long_class_note(len(beats))
                   + personality.prompt_block(current_user))
         return {'class_id': cls.id}, prompt
     app.config['CLASS_VOICE'] = {'context': voice_context, 'tools': VOICE_TOOLS, 'tools_fn': voice_tools}

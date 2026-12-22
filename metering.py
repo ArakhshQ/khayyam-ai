@@ -601,7 +601,8 @@ def tool_tier(user):
 # own server, so they cost nothing per use. Checked against Google's price list on Oct 25 2026:
 # picture 1K $0.0336 / 2K $0.0504 (Nano Banana 2.1); a web search is about $0.014 per Google query
 # (usually two) plus the answer text, so $0.035 covers it with room.
-TOOL_COST_MICRO = {'image': 35000, 'image_hd': 52000, 'search': 35000, 'doc': 0, 'overlay': 0}
+TOOL_COST_MICRO = {'image': 35000, 'image_hd': 52000, 'search': 35000, 'doc': 0, 'overlay': 0,
+                   'look': 5000}          # one picture looked at again (a small vision call)
 
 
 def tool_plan(plan):
