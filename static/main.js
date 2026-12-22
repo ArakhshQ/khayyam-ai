@@ -172,3 +172,8 @@
     try { var box = document.createElement('div'); box.innerHTML = clean; window.MathDir.wrapIn(box); return box.innerHTML; } catch (e) { return clean; }
   }
 })();
+
+/* The installable app and pages without a connection (static/sw.js). Registered after the page has settled, so it never slows the first view. */
+if ('serviceWorker' in navigator && window.isSecureContext) window.addEventListener('load', function () {
+  setTimeout(function () { navigator.serviceWorker.register('/sw.js').catch(function () {}); }, 1500);
+});

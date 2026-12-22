@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+{% with t='درس‌های آماده', d='درس‌های کوتاه و رایگان با تختهٔ زنده: ریاضی، فزیک، کیمیا، بیولوژی و انگلیسی. بدون ثبت‌نام.', path='/lessons', img='' %}{% include '_light_head.html' %}{% endwith %}
+</head>
+<body class="light on-light">
+{% with here='/lessons' %}{% include '_light_top.html' %}{% endwith %}
+<section class="band ls-hero">
+  <div class="lt-wrap">
+    <h1>درس‌های آماده</h1>
+    <p>درس‌های کوتاه روی تختهٔ زنده. رایگان، بدون ثبت‌نام، با چند سؤال در آخر.</p>
+    <div class="ls-filter" role="group" aria-label="مضمون">
+      <button type="button" class="on" aria-pressed="true" data-s="">همه</button>
+      {% for k, name in subjects %}<button type="button" aria-pressed="false" data-s="{{ k }}">{{ name }}</button>{% endfor %}
+    </div>
+  </div>
+</section>
+<main class="lt-wrap ls-main" id="main">
+  <a class="ls-resume" id="ls-resume" hidden></a>
+  <div class="ls-grid" id="ls-grid">
+    {% for m in lessons %}{% include '_lesson_card.html' %}{% endfor %}
+  </div>
+  <p class="ls-prac"><a class="btn btn-ghost" href="/practice">تمرین با سؤال‌های همهٔ درس‌ها</a></p>
+  <section class="ls-more">
+    <div><h2>موضوع دیگری در نظر دارید؟</h2><p>بنویسید چه می‌خواهید بیاموزید؛ استاد همان را برای شما روی تخته درس می‌دهد.</p></div>
+    <form action="/tutor" method="get"><label class="sr-only" for="ls-say">موضوع درس</label><input id="ls-say" name="say" maxlength="200" required placeholder="مثلاً: قلب انسان چطور کار می‌کند"><button class="btn btn-gold" type="submit">شروع صنف</button></form>
+  </section>
+</main>
+{% with here='/lessons' %}{% include '_light_tabs.html' %}{% endwith %}
+<script src="/static/ui.js"></script><script src="/static/lessons.js"></script>
+</body>
+</html>

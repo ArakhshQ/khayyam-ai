@@ -10,6 +10,7 @@
   <title>پروفایل — خیام</title>
   <link rel="preload" href="/static/fonts/vazirmatn-var.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/static/img/icon-180.png"><link rel="manifest" href="/manifest.webmanifest">
   <link rel="stylesheet" href="/static/khayyam.css?v=20261131">
   <link rel="stylesheet" href="/static/light.css?v=20261020">
   <style>.pf-box{margin-bottom:8px}.pf-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.pf-row input{flex:1;min-width:180px;padding:11px 14px;border-radius:12px;border:1px solid var(--line-light);background:#fff;color:var(--ink);font:inherit;font-size:16px}.pf-mem{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:8px}.pf-mem li{display:flex;align-items:center;gap:10px;padding:10px 14px;border:1px solid var(--line-light);border-radius:12px}.pf-mem li span{flex:1;min-width:0;overflow-wrap:anywhere;line-height:1.7}.pf-none{color:var(--ink-soft,#44574f)}.pf-danger{color:#a5392c!important;border-color:rgba(165,57,44,.4)!important}.pf-danger-fill{background:#a5392c;color:#fff}.pf-err{color:#a5392c;margin:8px 0 0;min-height:1.4em}#del-form{margin-top:14px}
@@ -22,6 +23,8 @@
     <a href="/" class="logo" aria-label="خیام"><svg class="logo-mark" viewBox="0 0 40 40" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M8 34V19C8 10.5 13 6 20 6s12 4.5 12 13v15"/><path d="M14 34V21c0-4 2.5-6.5 6-6.5s6 2.5 6 6.5v13"/><path d="M6 34h28"/></g></svg><span class="logo-text">خیام</span></a>
     <nav class="lt-links" aria-label="بخش‌ها" id="nav-links">
       <a class="lt-link" href="/tutor">استاد</a>
+      <a class="lt-link" href="/lessons">درس‌ها</a>
+      <a class="lt-link" href="/practice">تمرین</a>
       <a class="lt-link" href="/chat">گفتگو</a>
       <a class="lt-link" href="/pricing">پلان‌ها</a>
     </nav>
@@ -73,26 +76,7 @@
   </section>
 </main>
 
-<nav class="bottom-nav">
-  <div class="bottom-nav-inner">
-    <a href="/" class="bottom-tab">
-      <span class="tab-icon"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11 12 4l8 7v8.500a.5.5 0 0 1-.5.500H15v-5.500H9V20H4.500a.5.5 0 0 1-.5-.5V11Z"/></g></svg></span>
-      <span class="tab-label">خانه</span>
-    </a>
-    <a href="/tutor" class="bottom-tab">
-      <span class="tab-icon"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m2.500 9 9.500-4.500L21.500 9 12 13.500 2.500 9Z"/><path d="M6.500 11.200v4.300c0 1.200 2.500 2.600 5.500 2.600s5.500-1.400 5.500-2.600v-4.300"/></g></svg></span>
-      <span class="tab-label">استاد</span>
-    </a>
-    <a href="/chat" class="bottom-tab">
-      <span class="tab-icon"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 0 1-11.600 7.100L4 20l1-4.200A8 8 0 1 1 20 12Z"/></g></svg></span>
-      <span class="tab-label">گفتگو</span>
-    </a>
-    <a href="/profile" class="bottom-tab active">
-      <span class="tab-icon"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8.500" r="3.600"/><path d="M4.500 20c.9-3.600 3.900-5.500 7.500-5.500s6.600 1.900 7.500 5.500"/></g></svg></span>
-      <span class="tab-label">پروفایل</span>
-    </a>
-  </div>
-</nav>
+{% with here='/profile' %}{% include '_light_tabs.html' %}{% endwith %}
 
 <script>
   const ICON_CHAT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 0 1-11.6 7.1L4 20l1-4.2A8 8 0 1 1 20 12Z"/><path d="M9 11h6M9 14.5h3.5"/></svg>';

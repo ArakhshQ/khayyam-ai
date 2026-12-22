@@ -2171,7 +2171,7 @@ def register(app, *, db, limiter, login_required, current_user, metered, tier_of
             elif p.get('style') is True:
                 d['style'] = []
             else:
-                d = {'xp': d['xp']} if isinstance(d.get('xp'), dict) else {}
+                d = {k: d[k] for k in ('xp', 'lessons') if isinstance(d.get(k), dict)}
             if d:
                 save_student(d)
             else:

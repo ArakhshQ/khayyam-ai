@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+{% with t='تمرین', d='سؤال‌های چهارجوابه با توضیح جواب: ریاضی، فزیک، کیمیا، بیولوژی و انگلیسی. رایگان و بدون ثبت‌نام.', path='/practice', img='' %}{% include '_light_head.html' %}{% endwith %}
+</head>
+<body class="light on-light">
+{% with here='/practice' %}{% include '_light_top.html' %}{% endwith %}
+<section class="band ls-hero">
+  <div class="lt-wrap">
+    <h1>تمرین</h1>
+    <p>ده سؤال، هر بار متفاوت. بعد از هر جواب، توضیح کوتاهی می‌بینید.</p>
+    <div class="ls-filter" role="group" aria-label="مضمون" id="pr-subs">
+      <button type="button" class="on" aria-pressed="true" data-s="">همه</button>
+      {% for k, name in subjects %}<button type="button" aria-pressed="false" data-s="{{ k }}">{{ name }}</button>{% endfor %}
+    </div>
+  </div>
+</section>
+<main class="lt-wrap pr-wrap" id="main">
+  <section class="qz qz-solo" id="quiz" aria-label="سؤال‌ها"></section>
+</main>
+{% with here='/practice' %}{% include '_light_tabs.html' %}{% endwith %}
+<script>window.BANK = {{ bank|tojson }};</script>
+<script src="/static/ui.js"></script><script src="/static/quiz.js"></script><script src="/static/lessons.js"></script><script src="/static/practice.js"></script>
+</body>
+</html>

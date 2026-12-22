@@ -75,7 +75,7 @@ body.light { background: #fff; color: var(--ink); font-family: var(--font-ui); m
 .pc-list .ok { background: color-mix(in srgb, var(--acc) 16%, #fff); color: var(--acc); }
 .pc-list .no { background: rgba(16, 38, 31, .06); color: #98a8a0; }
 .pc-list svg { width: 13px; height: 13px; }
-.pc-list li.off { color: #8a9a92; }
+.pc-list li.off { color: #62736b; }
 
 .pc-cta { display: flex; align-items: center; justify-content: center; min-height: 50px; border-radius: 999px; text-decoration: none; font-weight: 700; font-size: 15px; border: 1.5px solid var(--acc); color: var(--acc); background: transparent; transition: background .25s, color .25s, transform .25s var(--ease), box-shadow .25s; }
 .pc-cta:hover { background: var(--acc); color: #fff; transform: translateY(-2px); }

@@ -158,6 +158,40 @@ def csrf_failed(_e):
     return msg, 400
 
 
+_ASSET_RE = re.compile(rb'(/static/[\w./-]+\.(?:js|css|json|svg|png|webp|jpg))(?:\?v=[\w-]*)?(?=["\'])')
+_asset_versions = {}
+
+
+def _asset_version(path):
+    """A short fingerprint of a file, so a page always asks for exactly the file it was made for and browsers may keep it for a year."""
+    full = os.path.join(app.root_path, path.lstrip('/'))
+    try:
+        st = os.stat(full)
+        hit = _asset_versions.get(path)
+        if not hit or hit[0] != (st.st_mtime_ns, st.st_size):
+            with open(full, 'rb') as f:
+                hit = ((st.st_mtime_ns, st.st_size), hashlib.sha256(f.read()).hexdigest()[:10])
+            _asset_versions[path] = hit
+        return hit[1]
+    except OSError:
+        return None
+
+
+@app.after_request
+def version_assets(resp):
+    """Pages: every /static file gets ?v=<fingerprint>. Files asked for with a version are kept by the browser: on a weak connection the
+    second page opens almost without the network."""
+    if resp.mimetype == 'text/html' and resp.status_code == 200 and not resp.is_streamed and not resp.direct_passthrough:
+        def put(m):
+            v = _asset_version(m.group(1).decode())
+            return m.group(1) + b'?v=' + v.encode() if v else m.group(0)
+        resp.set_data(_ASSET_RE.sub(put, resp.get_data()))
+    elif request.path.startswith('/static/') and resp.status_code in (200, 206, 304):
+        long = request.args.get('v') or request.path.startswith(('/static/fonts/', '/static/vendor/'))
+        resp.headers['Cache-Control'] = 'public, max-age=31536000, immutable' if long else 'public, max-age=600'
+    return resp
+
+
 @app.after_request
 def security_headers(resp):
     h = resp.headers
@@ -1165,7 +1199,7 @@ def read_uploaded_file(raw, filename, user_id, plan):
 def _next_page():
     """Where to go after signing in: the page they came from when it is one of ours, else the class page (the main product)."""
     n = str(request.args.get('next') or '')
-    return n if re.fullmatch(r'/(chat|tutor|profile|pricing)(/\d{1,9})?', n) else '/tutor'
+    return n if re.fullmatch(r'/(chat|tutor|profile|pricing|practice|lessons)(/(\d{1,9}|[a-z0-9-]{2,60}))?', n) else '/tutor'
 
 
 # ── AUTH ROUTES ──
@@ -1199,13 +1233,13 @@ def robots_txt():
 
 @app.route("/sitemap.xml")
 def sitemap_xml():
-    urls = "".join("<url><loc>%s%s</loc></url>" % (site_url(), p) for p in ("/", "/tutor", "/chat", "/pricing", "/register", "/terms", "/privacy"))
+    urls = "".join("<url><loc>%s%s</loc></url>" % (site_url(), p) for p in ["/", "/lessons", "/practice", "/tutor", "/chat", "/pricing", "/register", "/terms", "/privacy"] + ["/lessons/" + m["slug"] for m in ready_lessons.INDEX])
     return Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">%s</urlset>' % urls, mimetype="application/xml")
 
 
 @app.context_processor
 def _public_urls():
-    return {"public_url": site_url()}
+    return {"public_url": site_url(), "asset": lambda path: "%s?v=%s" % (path, _asset_version(path) or "0")}
 
 
 @app.route("/pricing")
@@ -1288,7 +1322,8 @@ def require_verified_email():
         "check_email_page", "verify_email", "resend_verification",
         "forgot_password_page", "reset_password_page",
         "api_forgot_password", "api_reset_password",
-        "api_login", "api_register", "privacy_page", "terms_page", "pricing_page", "robots_txt", "sitemap_xml", "healthz",
+        "api_login", "api_register", "privacy_page", "terms_page", "pricing_page", "robots_txt", "sitemap_xml", "healthz", "web_manifest", "service_worker", "offline_page",
+        "lessons_page", "lesson_page", "lesson_voice", "lesson_event", "lesson_done", "practice_page",
     }
     if request.endpoint in allowed:
         return None
@@ -1923,7 +1958,7 @@ def api_usage():
 # ── MAIN ROUTES ──
 @app.route("/")
 def home():
-    return render_template("index.html")
+    return render_template("index.html", lessons=[m for m in ready_lessons.INDEX if m["slug"] in ("fractions", "gravity", "cell", "english-am-is-are", "electricity", "atom", "day-and-night", "percent")])
 
 @app.route("/chat")
 def chat_page():
@@ -4846,6 +4881,35 @@ def save_live_voice_transcript():
 import tutor_class
 tutor_class.register(app, db=db, limiter=limiter, login_required=login_required, current_user=current_user,
                      metered=_metered_completion, tier_of=active_tutor_tier, curriculum=CURRICULUM, poetry=poetry_search)
+
+# ── Ready lessons and practice (open to everyone) ──
+import lessons as ready_lessons
+ready_lessons.register(app, db=db, limiter=limiter, admin_required=admin_required, current_user=current_user, openai_client=openai_client, site_url=site_url)
+
+
+# ── The installable app: its description, its worker (must live at the root of the site) and the page shown without a connection ──
+@app.route("/manifest.webmanifest")
+def web_manifest():
+    icon = lambda n, size, why: {"src": "/static/img/%s.png" % n, "sizes": "%dx%d" % (size, size), "type": "image/png", "purpose": why}
+    m = {"id": "/", "name": "خیام: استاد شخصی شما", "short_name": "خیام", "description": "صنف زنده با استاد، درس‌های آماده و تمرین.",
+         "lang": "fa-AF", "dir": "rtl", "start_url": "/tutor?app=1", "scope": "/", "display": "standalone", "orientation": "any",
+         "background_color": "#04130f", "theme_color": "#0a2b23", "categories": ["education"],
+         "icons": [icon("icon-192", 192, "any"), icon("icon-512", 512, "any"), icon("icon-mask-512", 512, "maskable")],
+         "shortcuts": [{"name": "درس‌های آماده", "url": "/lessons"}, {"name": "تمرین", "url": "/practice"}, {"name": "گفتگوی آزاد", "url": "/chat"}]}
+    return Response(json.dumps(m, ensure_ascii=False), mimetype="application/manifest+json", headers={"Cache-Control": "public, max-age=3600"})
+
+
+@app.route("/sw.js")
+def service_worker():
+    r = send_file(os.path.join(app.root_path, "static", "sw.js"), mimetype="application/javascript", max_age=0)
+    r.headers["Cache-Control"] = "no-cache"
+    return r
+
+
+@app.route("/offline")
+def offline_page():
+    return render_template("offline.html", lessons=ready_lessons.INDEX)
+
 
 # ── GPT-Live test classroom (admins only) ──
 import live_test

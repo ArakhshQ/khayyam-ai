@@ -11,8 +11,8 @@
 
   var SIZES = { xl: 58, l: 46, m: 37, s: 30, xs: 25 };   // base sizes; Board.chooseProfile scales them (ts) so a big board holds more
   var ZONES = {
-    wide: { title: [6, 3, 88, 13], main: [6, 18, 88, 62], b: [6, 18, 43, 62], a: [51, 18, 43, 62], bottom: [6, 81, 88, 14], full: [4, 4, 92, 92], center: [22, 22, 56, 56] },
-    tall: { title: [6, 2, 88, 10], main: [6, 14, 88, 70], a: [6, 14, 88, 34], b: [6, 50, 88, 34], bottom: [6, 86, 88, 11], full: [4, 3, 92, 94], center: [10, 20, 80, 60] }
+    wide: { title: [6, 3, 88, 13], main: [6, 18, 88, 62], b: [6, 18, 43, 62], a: [51, 18, 43, 62], bottom: [6, 81, 88, 14], full: [4, 4, 92, 92], center: [22, 22, 56, 56], b1: [6, 20, 20.5, 56], b2: [28.5, 20, 20.5, 56] },
+    tall: { title: [6, 2, 88, 10], main: [6, 14, 88, 70], a: [6, 14, 88, 34], b: [6, 50, 88, 34], bottom: [6, 86, 88, 11], full: [4, 3, 92, 94], center: [10, 20, 80, 60], b1: [6, 50, 42, 34], b2: [52, 50, 42, 34] }
   };
   ZONES.wide.left = ZONES.wide.b; ZONES.wide.right = ZONES.wide.a; ZONES.tall.left = ZONES.tall.b; ZONES.tall.right = ZONES.tall.a;
   ZONES.wide.first = ZONES.wide.a; ZONES.wide.second = ZONES.wide.b; ZONES.tall.first = ZONES.tall.a; ZONES.tall.second = ZONES.tall.b;
@@ -362,13 +362,15 @@
       var b = resolveBox(a, 'center'), el = mkEl(a, 'table', 'tb'), sd = el.seed, col = KB.color(a.color);
       var rows = (Array.isArray(a.rows) ? a.rows : []).slice(0, 8).map(function (r) { return (Array.isArray(r) ? r : [r]).slice(0, 6).map(function (c) { return str(c, 40); }); });
       if (!rows.length) return null;
-      var nr = rows.length, nc = Math.max.apply(null, rows.map(function (r) { return r.length; })), ch = Math.min(b[3] / nr, 78 * P.ts), cw = b[2] / nc;
+      var nr = rows.length, nc = Math.max.apply(null, rows.map(function (r) { return r.length; })), tsz = KB.own(SIZES, a.size) ? SIZES[a.size] : SIZES.s, ch = Math.min(b[3] / nr, tsz * 2.6 * P.ts), cw = b[2] / nc;
       var tw = cw * nc, th = ch * nr, tx = b[0], ty = b[1];
       var segs = [KB.line(tx, ty, tx + tw, ty, sd), KB.line(tx, ty + th, tx + tw, ty + th, sd + 1), KB.line(tx, ty, tx, ty + th, sd + 2), KB.line(tx + tw, ty, tx + tw, ty + th, sd + 3)];
       for (var r = 1; r < nr; r++) segs.push(KB.line(tx, ty + r * ch, tx + tw, ty + r * ch, sd + 10 + r, .5));
       for (var c = 1; c < nc; c++) segs.push(KB.line(tx + c * cw, ty, tx + c * cw, ty + th, sd + 30 + c, .5));
       strokesOf(el, segs, { color: col, w: 3, speed: 700 });
-      var fs = Math.min(SIZES.s * P.ts, ch * .52);
+      var fs = Math.min(tsz * P.ts, ch * .52), widest = 1;
+      rows.forEach(function (row, ri) { row.forEach(function (cell) { widest = Math.max(widest, measure(fa(cell), fs, 'body', ri === 0 && a.header !== false ? 700 : 500)); }); });
+      if (widest > cw - 14 * P.ts) fs = Math.max(13, fs * (cw - 14 * P.ts) / widest);          // long words shrink the writing instead of running over the lines
       rows.forEach(function (row, ri) {
         row.forEach(function (cell, ci) {
           if (!cell) return;
@@ -435,6 +437,7 @@
         var tg = ids[a.target], im = tg.img, txt = str(a.label, 30), fs = 23 * P.ts * (P.H > W * 1.1 ? 1.75 : 1), tw = measure(txt, fs, 'body', 600), th = fs * 1.5, pd = 7;
         var cx = x + w / 2, cy = y + h / 2, left = cx < im.x + im.w / 2, gw = tw + 2 * pd;
         var gx = left ? im.x - 16 - gw : im.x + im.w + 16;
+        if (left && gx < 4 && im.x + im.w + 16 + gw <= W - 4 && im.x + im.w + 16 + gw < pct(Z.b, P)[0] + pct(Z.b, P)[2] + 90) { left = false; gx = im.x + im.w + 16; }   // no room on this side but room on the other
         if (gx < 4 || gx + gw > W - 4) gx = left ? im.x + 8 : im.x + im.w - gw - 8;      // no room beside it: along the picture's own edge
         var gy = KB.clamp(cy - th / 2, im.y + 2, im.y + im.h - th - 2);
         tg.tags = tg.tags || [];

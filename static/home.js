@@ -28,7 +28,7 @@
     layer.innerHTML = '';
     var img = document.createElement('img');
     img.alt = ''; img.decoding = 'async'; img.fetchPriority = 'high';
-    img.src = name === 'tall' ? '/static/img/hero-tall.webp' : '/static/img/hero-wide.webp';
+    img.src = name === 'tall' ? '/static/img/hero-phone.webp' : '/static/img/hero-wide.webp';
     layer.appendChild(img);
 
     v.big.forEach(function (g) {
@@ -296,5 +296,30 @@
       if (e[0].isIntersecting && !shown) { shown = true; tick(); }
       else if (!e[0].isIntersecting && shown) { shown = false; clearTimeout(timer); }
     }, { threshold: 0.4 }).observe(cap);
+  }
+
+  /* ── the teacher's real board: loaded only when it comes near the screen, plays only while it is seen ── */
+  var hb = document.getElementById('hb'), hcap = document.getElementById('hb-cap');
+  if (hb && !reduce && !(navigator.connection && navigator.connection.saveData)) {
+    var files = (document.body.dataset.board || '').split(' '), board = null, loading = false, seen = false;
+    var load = function () {
+      loading = true;
+      files.slice(0, -1).reduce(function (p, src) {
+        return p.then(function () { return new Promise(function (ok, no) { var s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = no; document.head.appendChild(s); }); });
+      }, Promise.resolve()).then(function () { return fetch(files[files.length - 1]); }).then(function (r) { return r.json(); }).then(function (lesson) {
+        var box = document.createElement('div'); box.className = 'hb-in'; hb.appendChild(box); board = window.__board = new window.KB.Board(box); board.holdAtEnd = true;
+        return board.load(lesson).then(function () {
+          var img = hb.querySelector('img'); if (img) img.remove();
+          var at = 0, next = 0, n = lesson.scenes.length;
+          var go = function (i) { at = i; hcap.textContent = lesson.scenes[i].say; board.gotoScene(i, seen); };
+          board.on('sceneEnd', function () { clearTimeout(next); next = setTimeout(function () { go((at + 1) % n); }, 1600); });
+          go(0);
+        });
+      }).catch(function () {});                       // the still picture stays
+    };
+    new IntersectionObserver(function (e) {
+      seen = e[0].isIntersecting;
+      if (seen && !loading) load(); else if (board) { if (seen && !document.hidden) board.play(); else board.pause(); }
+    }, { rootMargin: '120px 0px' }).observe(hb);
   }
 })();

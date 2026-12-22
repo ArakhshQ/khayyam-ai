@@ -1,0 +1,6 @@
+<a class="lc" href="/lessons/{{ m.slug }}" data-slug="{{ m.slug }}" data-s="{{ m.subject }}">
+  <span class="lc-pic"><img src="/static/img/lessons/{{ m.slug }}.webp" alt="" width="640" height="400" loading="lazy" decoding="async"><i class="lc-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.500v13l11-6.500z" fill="currentColor"/></svg></i><span class="lc-done" hidden></span></span>
+  <span class="lc-sub">{{ m.subject_fa }}، {{ m.grade }}</span>
+  <b class="lc-t">{{ m.title }}</b>
+  <span class="lc-m">{{ m.minutes|fa }} دقیقه، {{ m.questions|fa }} سؤال</span>
+</a>

@@ -327,6 +327,7 @@
     <button class="tab" onclick="switchTab('requests', this); loadRequests()">درخواست‌های خرید <span id="req-badge" class="plan-badge plan-basic" style="display:none"></span></button>
     <button class="tab" onclick="switchTab('ailog', this); loadAiLog()">مصرف هوش مصنوعی</button>
     <button class="tab" onclick="switchTab('costs', this); loadCosts()">هزینهٔ کاربران</button>
+    <button class="tab" onclick="switchTab('lessons', this); loadLessons()">درس‌های آماده</button>
   </div>
 
   <!-- TAB: USERS -->
@@ -436,6 +437,13 @@
       <tbody id="ailog-body"></tbody></table></div>
   </div>
 
+  <div class="tab-content" id="tab-lessons">
+    <div class="section-title">درس‌های آماده</div>
+    <p id="lv-state" style="font-size:13px;color:var(--text-dim);margin:6px 0 12px"></p>
+    <button class="small-btn" id="lv-make" onclick="loadLessons(true)">ساختن صدای همهٔ درس‌ها (یک بار، حدود 0.30 دالر)</button>
+    <div style="overflow-x:auto;margin-top:14px"><table class="log-table"><thead><tr><th>درس</th><th>شروع</th><th>تا آخر دیدند</th><th>سؤال‌ها را جواب دادند</th><th>میانگین نمره</th></tr></thead><tbody id="lesson-body"></tbody></table></div>
+  </div>
+
   <div class="tab-content" id="tab-costs">
     <p style="color:var(--text-dim);font-size:12px;line-height:1.9;margin-bottom:12px;">
       هر چیزی که پول خرج می‌کند، برای هر کاربر در هر روز (به وقت UTC): چت، متن استاد، صدای زنده، دیکته/خواندن صوتی و ابزارها (تصویر/جستجو).
@@ -459,6 +467,17 @@
 <div class="toast" id="toast"></div>
 
 <script>
+  let lvTimer = 0;
+  function loadLessons(make) {
+    clearTimeout(lvTimer);
+    fetch('/api/admin/lessons', { method: make ? 'POST' : 'GET' }).then(r => r.json()).then(d => {
+      document.getElementById('lv-state').textContent = 'صدای آماده: ' + d.voices + ' از ' + d.voices_total + (d.working ? ' (در حال ساختن…)' : '') + (d.voice_on ? '' : ' — صدا خاموش است (LESSON_VOICE)');
+      document.getElementById('lv-make').disabled = d.working || d.voices >= d.voices_total || !d.voice_on;
+      const b = document.getElementById('lesson-body'); b.textContent = '';
+      d.lessons.forEach(l => { const tr = document.createElement('tr'); [l.title, l.start || 0, l.finish || 0, l.quiz || 0, l.pct == null ? '—' : l.pct + '%'].forEach(v => { const td = document.createElement('td'); td.textContent = v; tr.appendChild(td); }); b.appendChild(tr); });
+      if (d.working) lvTimer = setTimeout(loadLessons, 4000);
+    }).catch(() => {});
+  }
   let knowledge = {};
   let examples  = {};
   let users     = [];

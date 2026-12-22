@@ -15,13 +15,15 @@
   <link rel="preload" href="/static/fonts/vazirmatn-var.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/static/fonts/amiri-arabic-700-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/static/img/hero-wide.webp" as="image" media="(min-width: 761px)">
-  <link rel="preload" href="/static/img/hero-tall.webp" as="image" media="(max-width: 760px)">
+  <link rel="preload" href="/static/img/hero-phone.webp" as="image" media="(max-width: 760px)">
     <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/static/img/icon-180.png"><link rel="manifest" href="/manifest.webmanifest">
   <link rel="stylesheet" href="/static/khayyam.css?v=20261131">
+  <link rel="stylesheet" href="/static/lessons.css">
   <link rel="stylesheet" href="/static/home.css?v=20261223">
   <script src="/static/main.js?v=20261222"></script>
 </head>
-<body class="home">
+<body class="home" data-board="{% for f in ['board_core.js','board_math.js','board_art.js','board_model.js','board.js'] %}{{ asset('/static/' ~ f) }} {% endfor %}{{ asset('/static/lessons/home.json') }}">
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="mark" viewBox="0 0 40 40">
@@ -37,6 +39,7 @@
   <nav class="nav-links" aria-label="صفحه‌ها">
     <a class="nav-link" href="/" aria-current="page">خانه</a>
     <a class="nav-link" href="/tutor">استاد</a>
+    <a class="nav-link" href="/lessons">درس‌ها</a>
     <a class="nav-link" href="/chat">گفتگو</a>
     <a class="nav-link" href="/pricing">قیمت‌ها</a>
   </nav>
@@ -70,7 +73,7 @@
       <p class="hero-sub">استاد شخصی شما با تختهٔ زنده: هر موضوعی را به زبان دری بیاموزید، با سرعت خودتان.</p>
       <div class="hero-cta">
         <a class="btn btn-gold" href="/tutor">شروع اولین صنف</a>
-        <a class="btn btn-ghost" href="/tutor?sample=1">دیدن یک صنف نمونه</a>
+        <a class="btn btn-ghost" href="/lessons">دیدن درس‌های آماده</a>
       </div>
     </div>
 
@@ -81,7 +84,7 @@
       </a>
       <a class="hf" href="#class">
         <span class="hf-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4M7.5 12l3-3 2 2 3.5-3.5"/></svg></span>
-        <b>تختهٔ سبز</b><small>دیدن و فهمیدن</small>
+        <b>تختهٔ زنده</b><small>دیدن و فهمیدن</small>
       </a>
       <a class="hf" href="/tutor">
         <span class="hf-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span>
@@ -94,33 +97,35 @@
     </div>
   </section>
 
-  <!-- ─── green board ─── -->
+  <!-- ─── the class, on the real board ─── -->
   <section class="section sec-class" id="class">
     <div class="container split">
       <div class="board-wrap" data-reveal="scale">
-        <div class="board" role="img" aria-label="تختهٔ سبز با یک منحنی و فرمول">
-          <p class="chalk">مشتق، شیب تابع در یک نقطه است.</p>
-          <svg class="board-plot" viewBox="0 0 300 200" aria-hidden="true">
-            <path class="draw" style="--len:330" d="M10 190H290M20 196V8" stroke="rgba(245,240,225,.55)" stroke-width="1.6"/>
-            <path class="draw" style="--len:420;--d:.5s" d="M40 22C80 150 110 168 150 168S220 130 262 30" stroke="#f1d58a" stroke-width="2.4"/>
-            <path class="draw" style="--len:190;--d:1.5s" d="M62 190L250 96" stroke="rgba(245,240,225,.8)" stroke-width="1.6" stroke-dasharray="4 5"/>
-            <circle cx="150" cy="168" r="4.5" fill="#f1d58a"/>
-          </svg>
-          <div class="board-formulas chalk"><span class="ltr">f(x) = x²</span><br><span class="ltr">f′(x) = 2x</span></div>
-        </div>
+        <div class="hb" id="hb" role="img" aria-label="تختهٔ استاد: درس قدم به قدم نوشته و کشیده می‌شود"><img src="/static/img/home-board.webp" alt="" width="1000" height="640" loading="lazy" decoding="async"></div>
+        <p class="hb-cap" id="hb-cap" aria-hidden="true"></p>
       </div>
       <div>
         <h2 class="s-title" data-reveal="wipe">یک استاد، فقط برای شما</h2>
         <p class="s-lead" data-reveal="rise" style="--d:120ms">بگویید چه می‌خواهید یاد بگیرید. استاد درس را مرحله‌به‌مرحله می‌چیند، روی تخته می‌نویسد و می‌کشد، سؤال می‌پرسد و هر جا نفهمیدید، از راه دیگری توضیح می‌دهد.</p>
-        <div class="prompt-chips" data-reveal="rise" style="--d:220ms">
+        <form class="h-ask" action="/tutor" method="get" data-reveal="rise" style="--d:200ms"><label class="sr-only" for="h-say">چه می‌خواهید یاد بگیرید؟</label><input id="h-say" name="say" maxlength="200" required placeholder="چه می‌خواهید یاد بگیرید؟"><button class="btn btn-gold" type="submit">شروع</button></form>
+        <div class="prompt-chips" data-reveal="rise" style="--d:300ms">
           <a class="chip" href="/tutor?say=می‌خواهم%20برای%20کانکور%20آماده%20شوم">آماده‌گی کانکور</a>
           <a class="chip" href="/tutor?say=می‌خواهم%20کسرها%20را%20از%20اول%20یاد%20بگیرم">کسرها</a>
           <a class="chip" href="/tutor?say=می‌خواهم%20زبان%20انگلیسی%20یاد%20بگیرم">زبان انگلیسی</a>
           <a class="chip" href="/tutor?say=می‌خواهم%20برنامه‌نویسی%20را%20شروع%20کنم">برنامه‌نویسی</a>
           <a class="chip" href="/tutor?say=می‌خواهم%20بدانم%20قلب%20انسان%20چطور%20کار%20می‌کند">قلب انسان</a>
         </div>
-        <div style="margin-top:28px;--d:300ms" data-reveal="rise"><a class="btn btn-gold" href="/tutor">وارد صنف شوید</a></div>
       </div>
+    </div>
+  </section>
+
+  <!-- ─── ready lessons ─── -->
+  <section class="section sec-lessons" id="lessons">
+    <div class="container">
+      <div class="sl-head"><h2 class="s-title" data-reveal="wipe">همین حالا یک درس ببینید</h2>
+      <p class="s-lead" data-reveal="rise" style="--d:120ms">درس‌های کوتاه روی همین تخته، با چند سؤال در آخر. رایگان و بدون ثبت‌نام.</p></div>
+      <div class="ls-grid">{% for m in lessons %}{% include '_lesson_card.html' %}{% endfor %}</div>
+      <div class="sl-more"><a class="btn btn-emerald" href="/lessons">همهٔ درس‌ها</a><a class="btn btn-ghost" href="/practice">تمرین با سؤال‌ها</a></div>
     </div>
   </section>
 
@@ -167,9 +172,23 @@
     </div>
   </section>
 
+  <!-- ─── questions ─── -->
+  <section class="section sec-faq" id="faq">
+    <div class="container faq-in">
+      <h2 class="s-title" data-reveal="wipe">سؤال‌های معمول</h2>
+      <div class="h-faq">
+        <details><summary>آیا رایگان است؟</summary><p>درس‌های آماده و تمرین کاملاً رایگان‌اند و حساب نمی‌خواهند. با یک حساب رایگان، هر ماه مقداری صنف زنده و گفتگو هم دارید. برای وقت بیشتر، <a href="/pricing">پلان‌ها</a> را ببینید.</p></details>
+        <details><summary>با تلفن هم کار می‌کند؟</summary><p>بلی. همه چیز در مرورگر تلفن کار می‌کند. می‌توانید خیام را به صفحهٔ اصلی تلفن‌تان هم اضافه کنید تا مثل یک اپ باز شود.</p></details>
+        <details><summary>انترنتم ضعیف است. چه کنم؟</summary><p>درس‌های آماده حجم کمی دارند و هر درسی را که یک بار دیدید، بعداً بدون انترنت هم باز می‌شود. صدا را هم می‌توانید خاموش کنید. صنف زندهٔ صوتی به انترنت بهتر نیاز دارد، ولی می‌توانید با نوشتن هم درس بخوانید.</p></details>
+        <details><summary>استاد، انسان است؟</summary><p>نه، استاد خیام هوش مصنوعی است. حساب‌ها و تخته پیش از نشان دادن بررسی می‌شوند، ولی ممکن است گاهی اشتباه کند. برای موضوع‌های مهم، از معلم یا کتاب درسی هم کمک بگیرید.</p></details>
+        <details><summary>کدام مضمون‌ها را درس می‌دهد؟</summary><p>هر چه بخواهید: ریاضی، ساینس، زبان انگلیسی، برنامه‌نویسی، آماده‌گی کانکور و بیشتر. می‌توانید عکس صفحهٔ کتاب‌تان را هم بفرستید تا از روی آن درس بدهد.</p></details>
+      </div>
+    </div>
+  </section>
+
   <!-- ─── closing ─── -->
   <section class="section sec-end">
-    <div class="bg" aria-hidden="true"><img src="/static/img/hero-wide.webp" alt="" loading="lazy" decoding="async"></div>
+    <div class="bg" aria-hidden="true"><picture><source media="(max-width: 760px)" srcset="/static/img/hero-phone.webp"><img src="/static/img/hero-wide.webp" alt="" loading="lazy" decoding="async"></picture></div>
     <div class="container">
       <h2 class="s-title" data-reveal="wipe">اولین صنف خود را امروز شروع کنید</h2>
       <div class="hero-cta" data-reveal="rise" style="--d:160ms">
@@ -184,13 +203,14 @@
   <div class="foot-in">
     <a class="logo" href="/"><svg class="logo-mark"><use href="#mark"/></svg><span class="logo-text">خیام</span></a>
     <nav class="foot-links" aria-label="پیوندها">
-      <a href="/tutor">استاد</a><a href="/chat">گفتگو</a><a href="/pricing">قیمت‌ها</a><a href="/login">ورود</a><a href="/register">ثبت‌نام</a><a href="/terms">شرایط استفاده</a><a href="/privacy">حریم خصوصی</a>
+      <a href="/tutor">استاد</a><a href="/lessons">درس‌های آماده</a><a href="/practice">تمرین</a><a href="/chat">گفتگو</a><a href="/pricing">قیمت‌ها</a><a href="/login">ورود</a><a href="/register">ثبت‌نام</a><a href="/terms">شرایط استفاده</a><a href="/privacy">حریم خصوصی</a>
     </nav>
     <p class="foot-copy">© ۲۰۲۶ خیام. برای ما، در سراسر جهان.</p>
   </div>
 </footer>
 
 <script src="/static/ui.js?v=20261020"></script>
+<script src="/static/lessons.js"></script>
 <script src="/static/home.js?v=20261020"></script>
 </body>
 </html>

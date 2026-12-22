@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+{% with t=m.title, d=m.about, path='/lessons/' ~ m.slug, img='/static/img/lessons/' ~ m.slug ~ '.jpg' %}{% include '_light_head.html' %}{% endwith %}
+  <script type="application/ld+json">{{ {"@context": "https://schema.org", "@type": "LearningResource", "name": m.title, "description": m.about, "inLanguage": "fa-AF", "isAccessibleForFree": true, "learningResourceType": "lesson", "timeRequired": "PT%dM"|format(m.minutes), "about": m.subject_fa, "url": public_url ~ "/lessons/" ~ m.slug}|tojson }}</script>
+</head>
+<body class="light on-light lesson-page">
+{% with here='/lessons' %}{% include '_light_top.html' %}{% endwith %}
+<main class="lt-wrap lp" id="main">
+  <header class="lp-head">
+    <a class="lp-back" href="/lessons"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>همهٔ درس‌ها</a>
+    <h1>{{ m.title }}</h1>
+    <p>{{ m.about }}</p>
+  </header>
+
+  <section class="player" id="player" aria-label="پخش درس">
+    <div class="pl-stage"><div class="pl-board" id="board"></div>
+      <button class="pl-start t-{{ m.subject }}" id="start" type="button"><img src="/static/img/lessons/{{ m.slug }}.webp" alt="" width="640" height="400"><span class="pl-go"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.500v13l11-6.500z" fill="currentColor"/></svg>شروع درس</span></button>
+      <div class="pl-wait" id="wait" hidden role="status">استاد آماده می‌شود…</div>
+    </div>
+    <p class="pl-cap" id="cap" aria-live="off">{{ m.minutes|fa }} دقیقه، {{ m.questions|fa }} سؤال در آخر</p>
+    <div class="pl-steps" id="steps" role="group" aria-label="بخش‌های درس"></div>
+    <div class="pl-bar">
+      <button type="button" id="prev" aria-label="بخش قبلی"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5.500 16 12l-9 6.500zM18 6v12" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg></button>
+      <button type="button" id="play" class="main" aria-label="پخش"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-play" d="M8 5.500v13l11-6.500z" fill="currentColor"/><path class="i-pause" d="M8 5.500v13M16 5.500v13" stroke="currentColor" stroke-width="3.400" stroke-linecap="round"/></svg></button>
+      <button type="button" id="next" aria-label="بخش بعدی"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 5.500 8 12l9 6.500zM6 6v12" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg></button>
+      <span class="sp"></span>
+      <button type="button" id="speed" class="txt" aria-label="سرعت پخش"><bdi>۱×</bdi></button>
+      <button type="button" id="voice" aria-pressed="true" aria-label="صدای استاد"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.900" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500Z"/><path class="on" d="M15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/><path class="off" d="m16 10 4 4M20 10l-4 4"/></g></svg></button>
+      <button type="button" id="full" aria-label="تمام صفحه"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="1.900" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    </div>
+  </section>
+
+  <div class="lp-cols">
+    <section class="qz" id="quiz" aria-label="سؤال‌ها" data-title="حالا نوبت شماست"></section>
+    <aside class="lp-ask">
+      <h2>جایی را نفهمیدید؟</h2>
+      <p>استاد همین موضوع را زنده با شما ادامه می‌دهد و به سؤال‌های‌تان جواب می‌دهد.</p>
+      <a class="btn btn-gold btn-block" id="ask" href="/tutor?say={{ m.ask|urlencode }}">پرسیدن از استاد</a>
+      <div class="lp-share"><span>به هم‌صنفی‌ها بفرستید</span>
+        <a id="sh-wa" rel="noopener" target="_blank" href="https://wa.me/?text={{ (m.title ~ ' — درس رایگان در خیام\n' ~ public_url ~ '/lessons/' ~ m.slug)|urlencode }}">واتساپ</a>
+        <a id="sh-tg" rel="noopener" target="_blank" href="https://t.me/share/url?url={{ (public_url ~ '/lessons/' ~ m.slug)|urlencode }}&amp;text={{ m.title|urlencode }}">تلگرام</a>
+        <button type="button" id="sh-copy">کاپی لینک</button></div>
+    </aside>
+  </div>
+
+  <details class="lp-text"><summary>متن کامل درس</summary><ol>{% for s in lesson.scenes %}<li>{{ s.say }}</li>{% endfor %}</ol></details>
+
+  <section class="lp-next"><h2>درس‌های دیگر</h2><div class="ls-grid">{% for m in more %}{% include '_lesson_card.html' %}{% endfor %}</div></section>
+</main>
+{% with here='/lessons' %}{% include '_light_tabs.html' %}{% endwith %}
+<script>window.LESSON = {{ data|tojson }};</script>
+<script src="/static/ui.js"></script>
+<script src="/static/board_core.js"></script><script src="/static/board_math.js"></script><script src="/static/board_art.js"></script><script src="/static/board_model.js"></script><script src="/static/board.js"></script>
+<script src="/static/quiz.js"></script><script src="/static/lessons.js"></script><script src="/static/lesson.js"></script>
+</body>
+</html>

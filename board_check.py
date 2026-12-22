@@ -61,7 +61,7 @@ def art_catalog():
     return ' '.join(out)
 
 
-ZONES = ('title', 'main', 'a', 'b', 'left', 'right', 'first', 'second', 'bottom', 'full', 'center')
+ZONES = ('title', 'main', 'a', 'b', 'left', 'right', 'first', 'second', 'bottom', 'full', 'center', 'b1', 'b2')
 SIZES = ('xl', 'l', 'm', 's', 'xs')
 ANIM_KINDS = ('move', 'fall', 'swing', 'orbit', 'wave', 'grow', 'fill', 'count', 'spin')
 MARK_STYLES = ('underline', 'box', 'circle', 'tick', 'cross', 'arrow', 'highlight', 'label')     # label: a part's name beside the picture with a line to it
@@ -87,7 +87,7 @@ KEYS = {
     'bars': ('rows', 'fillColor'),
     'numberline': ('min', 'max', 'step', 'marks'),
     'graph': ('fn', 'xmin', 'xmax', 'ymin', 'ymax', 'grid', 'points'),
-    'table': ('rows', 'header'),
+    'table': ('rows', 'header', 'size'),
     'dots': ('n', 'cols'),
     'mark': ('target', 'style', 'region', 'part', 'spot', 'area', 'image', 'label'),
     'point': ('target', 'region', 'part', 'spot', 'area', 'label', 'image'),
@@ -487,6 +487,8 @@ def _clean_op(raw, mapping, known):
         if 'fn' not in out and not pts:
             return None
     elif op == 'table':
+        if g('size') in SIZES:
+            out['size'] = g('size')
         rows = []
         for r in (g('rows') if isinstance(g('rows'), list) else [])[:8]:
             row = r if isinstance(r, list) else [r]

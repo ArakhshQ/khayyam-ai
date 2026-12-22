@@ -1,0 +1,16 @@
+{# The top bar of the daylight pages. `here` says which page is open. #}
+<a class="skip" href="#main">رفتن به متن</a>
+<header class="lt-nav">
+  <div class="lt-wrap lt-nav-in">
+    <a href="/" class="logo" aria-label="خیام"><svg class="logo-mark" viewBox="0 0 40 40" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M8 34V19C8 10.5 13 6 20 6s12 4.5 12 13v15"/><path d="M14 34V21c0-4 2.5-6.5 6-6.5s6 2.5 6 6.5v13"/><path d="M6 34h28"/></g></svg><span class="logo-text">خیام</span></a>
+    <nav class="lt-links" aria-label="بخش‌ها">
+      {% for href, name in [('/tutor','استاد'),('/lessons','درس‌ها'),('/practice','تمرین'),('/chat','گفتگو'),('/pricing','پلان‌ها')] %}<a class="lt-link{{ ' active' if here == href }}" href="{{ href }}"{% if here == href %} aria-current="page"{% endif %}>{{ name }}</a>
+      {% endfor %}
+    </nav>
+    <div class="lt-auth" id="auth-nav-guest">
+      <a href="/login" class="btn btn-ghost">ورود</a>
+      <a href="/register" class="btn btn-gold">ثبت‌نام رایگان</a>
+    </div>
+    <div class="lt-auth" id="auth-nav-user" hidden><a href="/profile" class="btn btn-ghost"><span id="nav-username-text"></span></a></div>
+  </div>
+</header>

@@ -15,6 +15,7 @@
   <meta name="twitter:card" content="summary_large_image">
   <link rel="preload" href="/static/fonts/vazirmatn-var.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/static/img/icon-180.png"><link rel="manifest" href="/manifest.webmanifest">
   <link rel="stylesheet" href="/static/khayyam.css?v=20261131">
   <link rel="stylesheet" href="/static/chat.css?v=20261222">
   <link rel="stylesheet" href="/static/tutor.css?v=20261223">
@@ -189,7 +190,7 @@
             <button type="button" class="ctl stop" id="btn-stop" onclick="stopClass()"><span>امروز کافی است</span></button>
           </div>
         </div>
-        <div class="sr-only" id="transcript" aria-label="متن درس"></div>
+        <div class="sr-only" id="transcript" role="region" aria-label="متن درس"></div>
       </section>
 
       <!-- Conversation with the teacher -->
@@ -234,7 +235,7 @@
         <button class="suggestion attach-chip" type="button" onclick="pickFile()">عکس یا صفحهٔ کتاب بفرستید</button>
       </div>
       <div class="resume-box" id="resume-box"></div>
-      <button class="sample-link" type="button" onclick="loadSample()">دیدن یک صنف نمونه</button>
+      <a class="sample-link" href="/lessons">یا یک درس آماده ببینید</a>
     </div>
   </div>
 </template>

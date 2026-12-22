@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#0a2b23"><meta name="robots" content="noindex">
+  <title>اتصال نیست — خیام</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/khayyam.css"><link rel="stylesheet" href="/static/light.css"><link rel="stylesheet" href="/static/lessons.css">
+</head>
+<body class="light on-light">
+<main class="off">
+  <h1>انترنت وصل نیست</h1>
+  <p id="off-p">وقتی دوباره وصل شدید، از همان‌جا ادامه می‌دهید.</p>
+  <ul id="off-list"></ul>
+  <button class="btn btn-emerald" type="button" onclick="location.reload()">امتحان دوباره</button>
+</main>
+<script>
+  // lessons already watched on this phone still open without a connection
+  var ALL = {{ lessons|tojson }};
+  if (window.caches) caches.open('khy-pages').then(function (c) { return c.keys(); }).then(function (keys) {
+    var have = {}, ul = document.getElementById('off-list'); keys.forEach(function (k) { have[new URL(k.url).pathname] = 1; });
+    ALL.forEach(function (m) { if (!have['/lessons/' + m.slug]) return; var li = document.createElement('li'), a = document.createElement('a'); a.href = '/lessons/' + m.slug; a.textContent = m.title; li.appendChild(a); ul.appendChild(li); });
+    if (ul.children.length) document.getElementById('off-p').textContent = 'این درس‌ها در تلفن شما ذخیره‌اند و بدون انترنت باز می‌شوند:';
+  }).catch(function () {});
+  window.addEventListener('online', function () { location.reload(); });
+</script>
+</body>
+</html>

@@ -192,7 +192,7 @@ body.app { overflow: hidden; background: var(--paper); color: var(--ink); displa
 #send-btn svg { width: 20px; height: 20px; }
 #send-btn:hover { background: var(--emerald-hi); transform: translateY(-1px); }
 #send-btn:disabled { opacity: .45; cursor: not-allowed; transform: none; }
-.input-hint { text-align: center; margin-top: 8px; font-size: 12px; color: #7f9389; }
+.input-hint { text-align: center; margin-top: 8px; font-size: 12px; color: #5a6d64; }
 .voice-status:empty { display: none; }
 
 .upload-menu {
