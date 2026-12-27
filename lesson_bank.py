@@ -163,6 +163,10 @@ _SAY = {k: re.compile(p) for k, p in {
     'practice': r'(تمرین|سوال|سؤال|امتحان|آزمون)( دیگر)? ?(بده|بدهید|بپرس|بپرسید|بگیر|بگیرید|می‌خواهم|کن|طرح)|^(یک |چند )?(تمرین|سوال)( دیگر| بعدی)?$|از من .*(بپرس|سوال)'}.items()}
 
 
+_OFFER = ('سؤال دیگری دارید، یا برویم به %s؟', 'اگر چیزی سخت بود، همین حالا بگویید. اگر نه، برویم به %s؟', 'تا اینجا خوب بود؟ می‌خواهید %s را هم ببینیم؟')
+_MORE = ('سؤال دیگری دارید؟', 'هر چه در دل دارید بپرسید، من همین‌جا هستم.', 'کجایش هنوز سخت است؟ بگویید، از راه دیگر می‌گویم.')
+
+
 class Bank:
     def __init__(self, topic):
         self.t, self.units = topic, topic.UNITS
@@ -246,7 +250,9 @@ class Bank:
         nxt = unit and unit.get('next')
         st['offer'] = nxt
         name = 'یک تمرین' if nxt == 'practice' else self.units[nxt]['name'] if nxt else ''
-        return {'say': ('سؤال دیگری دارید، یا برویم به %s؟' % name) if name else 'سؤال دیگری دارید؟', 'do': [], 'ask': True}
+        st['turn'] = k = st.get('turn', -1) + 1                          # not the same words every time
+        say = _OFFER[k % len(_OFFER)] % name if name else _MORE[k % len(_MORE)]
+        return {'say': say, 'do': [], 'ask': True}
 
     def teach(self, st, uid, score=1.0, lead=None):
         if uid == 'practice':
@@ -413,8 +419,11 @@ def finish(b, pre):
     for op, c in zip(b['do'], cues):
         op['cue'] = c
     for op in b['do']:
-        if op.get('id'):
-            op['id'] = pre + op['id']
+        for k in ('id', 'of', 'a', 'b', 'near'):
+            if isinstance(op.get(k), str) and op[k]:
+                op[k] = pre + op[k]
+            elif isinstance(op.get(k), list):
+                op[k] = [pre + t for t in op[k]]
         if op.get('target') and op['target'] != 'all':
             op['target'] = [pre + t for t in op['target']] if isinstance(op['target'], list) else pre + op['target']
     return b

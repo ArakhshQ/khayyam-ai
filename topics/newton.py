@@ -129,29 +129,8 @@ def solve(p):
         return None
     if not all(0 < v < 1e7 for v in (F, m, a)):
         return None
-    approx = any(abs(round(v, 2) - v) > 1e-9 for v in (F, m, a))
-    eq = '\\approx' if approx else '='
-    say = {'F': 'قوه', 'm': 'کتله', 'a': 'شتاب'}
-    unit = {'F': 'نیوتن', 'm': 'کیلوگرام', 'a': 'متر بر ثانیهٔ مربع'}
-    val = {'F': F, 'm': m, 'a': a}
-    sign = {'F': 'N', 'm': 'kg', 'a': 'm/s²'}
-    known = [k for k in 'mFa' if k != want]
-    shape = {'F': 'F = m \\times a', 'a': 'a = \\frac{F}{m}', 'm': 'm = \\frac{F}{a}'}[want]
-    put = {'F': 'F = %s \\times %s' % (num(m), num(a)), 'a': 'a = \\frac{%s}{%s}' % (num(F), num(m)), 'm': 'm = \\frac{%s}{%s}' % (num(F), num(a))}[want]
-    how = {'F': 'کتله را ضرب شتاب می‌کنیم', 'a': 'قوه را تقسیم کتله می‌کنیم', 'm': 'قوه را تقسیم شتاب می‌کنیم'}[want]
-    fig = [ground(), Box('box', 22, 52, 28, 28)]
-    lab = [L('%s kg' % num(m) if want != 'm' else 'm = ?', 36, 66, 'lm', 'blue', 'l' if len(num(m)) < 3 else 's')]
-    force = [A('f', 52, 66, 84, 66), L('%s N' % num(F) if want != 'F' else 'F = ?', 68, 55, 'lf', 'red')]
-    acc = [A('acc', 24, 38, 58, 38, 'green'), L('a = %s' % num(a) if want != 'a' else 'a = ?', 41, 27, 'la', 'green')]
-    part = {'m': lab, 'F': force, 'a': acc}
-    return [title('حل سؤال'),
-            B('این |جسم ما روی |زمین است.', fig[1], fig[0]),
-            B('می‌دانیم |%s آن %s %s است.' % (say[known[0]], words(val[known[0]]), unit[known[0]]), *part[known[0]]),
-            B('و |%s %s %s است.' % (say[known[1]], words(val[known[1]]), unit[known[1]]), *part[known[1]]),
-            B('|%s را می‌خواهیم، پس |%s.' % (say[want], how), dict(part[want][0]), M(shape, 'shape'), *part[want][1:]),
-            B('عددها را |به جایش می‌گذاریم.', M(put, 'put')),
-            B('جواب %s|%s %s می‌شود.' % ('تقریباً ' if approx else '', words(val[want]), unit[want]),
-              M('%s %s %s \\ \\text{%s}' % (want, eq, num(val[want]), sign[want]), 'ans', 'green'), Circle('ans'))]
+    from . import newton_lessons
+    return newton_lessons.solve(words, num, F, m, a, want)
 
 
 def exercises():
@@ -160,18 +139,9 @@ def exercises():
     m, a = random.choice([2, 3, 4, 5, 6, 8, 10]), random.choice([2, 3, 4, 5, 6])
     F, want = m * a, random.choice('Fam')
     val = {'F': F, 'm': m, 'a': a}
-    say = {'F': 'قوه چند نیوتن است؟', 'a': 'شتاب آن چقدر است؟', 'm': 'کتلهٔ آن چند کیلوگرام است؟'}[want]
-    left = {'m': ('کتلهٔ یک جسم %s کیلوگرام است.' % words(m), 'm = %s \\ \\text{kg}' % num(m)),
-            'F': ('قوهٔ %s نیوتن بر یک جسم وارد می‌شود.' % words(F), 'F = %s \\ \\text{N}' % num(F)),
-            'a': ('شتاب آن %s متر بر ثانیهٔ مربع است.' % words(a), 'a = %s \\ \\text{m/s²}' % num(a))}
-    beats = [title('تمرین')]
-    for k in [k for k in 'mFa' if k != want]:
-        s, f = left[k]
-        beats.append(B('|' + s, M(f)))
-    p = {k: v for k, v in val.items() if k != want}
-    return beats, dict(ask=B('حالا شما بگویید: |%s' % say, M('%s = ?' % want, 'q', 'orange'), ask=True), number=val[want], params=p,
-                       yes=[B('آفرین، |درست است، %s می‌شود.' % words(val[want]), Tick('q'))], right=[], wrong=[],
-                       hint=[B('|این رابطه را به یاد بیاورید و یک بار دیگر کوشش کنید.', M('F = m \\times a', None, 'red'))])
+    from . import newton_lessons
+    beats, ask, yes, hint = newton_lessons.practice(words, num, F, m, a, want)
+    return beats, dict(ask=ask, number=val[want], params={k: v for k, v in val.items() if k != want}, yes=yes, right=[], wrong=[], hint=hint)
 
 
 # ───────── the pieces ─────────
@@ -565,3 +535,6 @@ U('use', 'استفاده در زندگی',
 from .newton_asks import MORE, OTHER  # noqa: E402  (the pieces must exist first)
 for _k, _v in MORE.items():
     UNITS[_k]['ask'] += [a.strip() for a in _v.split('|')]
+
+from .newton_lessons import dress  # noqa: E402
+dress(UNITS)

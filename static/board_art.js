@@ -19,6 +19,14 @@
     (d.aka || []).forEach(function (a) { var s = String(a).toLowerCase(); if (!ALIAS[s]) ALIAS[s] = k; });
     if (d.fa && !ALIAS[d.fa]) ALIAS[d.fa] = k;
   });
+  KB.artAlias = function (k) { ALIAS[k] = k; ALIAS[k.replace(/_/g, ' ')] = k; };
+  // a colour, or a gradient laid out in the box of the drawing
+  function paint(ctx, f) {
+    if (typeof f === 'string') return f;
+    var g = f.l ? ctx.createLinearGradient(f.l[0], f.l[1], f.l[2], f.l[3]) : ctx.createRadialGradient(f.r[3], f.r[4], 0, f.r[0], f.r[1], f.r[2]);
+    f.c.forEach(function (c, i) { g.addColorStop(i / Math.max(1, f.c.length - 1), c); });
+    return g;
+  }
   KB.artName = function (n) {
     if (typeof n !== 'string') return null;
     var s = n.trim().toLowerCase().replace(/[-\s]+/g, ' ');
@@ -38,6 +46,11 @@
     var def = KB.ART[key], vb = def.vb || [0, 0, 100, def.h || 100];
     var s = Math.min(box[2] / vb[2], box[3] / vb[3]), ox = box[0] + (box[2] - vb[2] * s) / 2 - vb[0] * s, oy = box[1] + (box[3] - vb[3] * s) / 2 - vb[1] * s;
     var L = function (p) { return [ox + (flip ? 2 * vb[0] + vb[2] - p[0] : p[0]) * s, oy + p[1] * s]; };
+    var place = function (f) {
+      if (typeof f === 'string') return f;
+      if (f.l) return { l: L([f.l[0], f.l[1]]).concat(L([f.l[2], f.l[3]])), c: f.c };
+      return { r: L([f.r[0], f.r[1]]).concat([f.r[2] * s], L([f.r[3], f.r[4]])), c: f.c };
+    };
     var amp = Math.min(1.3, .42 * s), lw = KB.clamp(1.2 * s, 2, 4.4), r = KB.rng(seed >>> 0);
     var plan = { key: key, x: ox + vb[0] * s, y: oy + vb[1] * s, w: vb[2] * s, h: vb[3] * s, s: s, parts: [], lineLen: 0, fills: 0, named: {} };
     def.p.forEach(function (pt, i) {
@@ -52,7 +65,7 @@
         if (t !== 'f') outlines = polys.map(function (pp, k) { return KB.wobble(pp, sd + k * 7, t === 'h' ? amp * .5 : amp, 4.5); });
       }
       if (!polys.length) return;
-      var P = { t: t, fill: (t === 'b' || t === 'f') && pt.f ? pt.f : null, alpha: pt.a != null ? +pt.a : 1, polys: polys,
+      var P = { t: t, fill: (t === 'b' || t === 'f') && pt.f ? place(pt.f) : null, alpha: pt.a != null ? +pt.a : 1, polys: polys,
                 ink: pt.k || (t === 'h' ? '#ffffff' : INK), w: lw * (pt.w || 1) * (t === 'h' ? .9 : (t === 'd' ? .8 : 1)),
                 lines: outlines.map(function (o) { return KB.poly(o); }), bbox: bboxOf(polys) };
       if (P.fill) {
@@ -98,7 +111,7 @@
           ctx.save();
           ctx.beginPath(); P.polys.forEach(function (pp) { if (pp.length > 2) pathOf(ctx, pp); }); ctx.clip('evenodd');
           if (q < 1) { ctx.beginPath(); ctx.moveTo(bb[0] - 4, bb[1] - 4); ctx.lineTo(bb[0] - 4 + d, bb[1] - 4); ctx.lineTo(bb[0] - 4, bb[1] - 4 + d); ctx.closePath(); ctx.clip(); }
-          ctx.globalAlpha = P.alpha; ctx.fillStyle = P.fill; ctx.fillRect(bb[0] - 4, bb[1] - 4, bb[2] + 8, bb[3] + 8);
+          ctx.globalAlpha = P.alpha; ctx.fillStyle = paint(ctx, P.fill); ctx.fillRect(bb[0] - 4, bb[1] - 4, bb[2] + 8, bb[3] + 8);
           ctx.restore();
           if (q < 1 && lineP >= 1) pen = [bb[0] + Math.min(bb[2], d * .55), bb[1] + Math.min(bb[3], d * .45)];
         }

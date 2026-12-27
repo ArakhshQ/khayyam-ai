@@ -5,7 +5,7 @@
   <meta name="robots" content="noindex">
   <link rel="stylesheet" href="/static/free_class.css">
 </head>
-<body class="light on-light lesson-page">
+<body class="light on-light lesson-page fc-page">
 {% if not standalone %}{% with here='' %}{% include '_light_top.html' %}{% endwith %}{% endif %}
 <main class="lt-wrap lp fc" id="main">
   <section class="player" id="player" aria-label="تختهٔ استاد">
@@ -13,7 +13,7 @@
     <p class="pl-cap" id="cap" aria-live="polite">هر چه می‌خواهید یاد بگیرید، بپرسید. هر وقت خواستید، حرف استاد را قطع کنید.</p>
     <form class="fc-bar" id="form">
       <button type="button" id="mic" class="fc-mic" aria-pressed="false">گپ زدن</button>
-      <input id="q" type="text" maxlength="600" autocomplete="off" placeholder="مثلاً: قضیهٔ فیثاغورث چیست؟" aria-label="سؤال شما">
+      <input id="q" type="text" maxlength="600" autocomplete="off" placeholder="مثلاً: قانون دوم نیوتن چیست؟" aria-label="سؤال شما">
       <button type="submit" class="fc-send">پرسیدن</button>
       <button type="button" id="stop" class="fc-stop" hidden>توقف</button>
     </form>
@@ -28,7 +28,7 @@
 </main>
 <script>window.FREE = {{ cfg|tojson }};</script>
 <script src="/static/ui.js"></script>
-<script src="/static/board_core.js"></script><script src="/static/board_math.js"></script><script src="/static/board_art.js"></script><script src="/static/board_model.js"></script><script src="/static/board.js"></script><script src="/static/board_sound.js"></script><script src="/static/voice_map.js"></script>
+<script src="/static/board_core.js"></script><script src="/static/board_math.js"></script><script src="/static/board_art.js"></script><script src="/static/board_model.js"></script><script src="/static/board.js"></script><script src="/static/board_pics.js"></script><script src="/static/board_studio.js"></script><script src="/static/board_sketch.js"></script><script src="/static/board_hand.js"></script><script src="/static/board_space.js"></script><script src="/static/board_sound.js"></script><script src="/static/voice_map.js"></script>
 <script src="/static/free_class.js"></script>
 </body>
 </html>

@@ -50,7 +50,9 @@
   function next() {
     if (now || !queue.length) { ui(); return; }
     var it = now = queue.shift(), my = turn; ui();
-    it.voice.then(function (v) {
+    // a new page: the old one stays, the camera goes to the next free place on the board
+    var ready = (it.beat.page || it.beat.clear) && board.turnPage ? (it.turned = true, board.turnPage(it.beat.page === true ? 0 : it.beat.page || 1)) : Promise.resolve();
+    ready.then(function () { return it.voice; }).then(function (v) {
       if (my !== turn) return;
       var url = v.url, pcm = v.pcm;
       return (url ? length(url) : Promise.resolve(0)).then(function (d) {
@@ -77,7 +79,8 @@
         }
         if (say && T.voice == null) { T.voice = performance.now() - T.t0; times(); }
         if (say) capWords(say, at);
-        var n = board.lesson.scenes.length, sc = { say: say, do: ops }; if (it.beat.clear && board.world.length + board.anims.length) sc.clear = true;
+        var n = board.lesson.scenes.length, sc = { say: say, do: ops }; if (it.turned) sc.fresh = true;
+        if (!ops.some(function (o) { return o.op === 'look' || o.op === 'spot'; }) && !it.beat.stay && board.home) board.home();
         board.atEnd = false; board.setTimeline(n, [sc]); it.at = n; board.gotoScene(n, true);
       });
     });

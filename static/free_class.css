@@ -1,3 +1,5 @@
+/* the shapes for the handwriting of the board: only the Dari letters and digits of Amiri; English comes from the next font */
+@font-face { font-family: 'KHand'; src: url('/static/fonts/amiri-arabic-400-normal.woff2') format('woff2'); font-weight: 100 900; font-display: swap; unicode-range: U+0600-06FF, U+200C-200E, U+FB50-FDFF, U+FE70-FEFC; }
 .fc { padding-top: 14px; }
 .fc-bar { display: flex; gap: 8px; padding: 8px 4px 4px; }
 .fc-bar input { flex: 1; min-width: 0; min-height: 48px; padding: 0 16px; border: 1px solid rgba(251, 247, 236, .3); border-radius: 14px; background: #fff; color: #14201c; font: inherit; }
@@ -17,3 +19,24 @@
 .fc .pl-cap span { opacity: .55; transition: opacity .12s; }
 .fc .pl-cap span.said { opacity: 1; }
 .fc .pl-cap span.now { opacity: 1; color: #f3d88f; }
+/* one big green board from edge to edge; the caption and the question line lie under it */
+body.fc-page { background: #12382c; }
+body.fc-page .fc { width: auto; max-width: none; padding: 0; }
+.fc-page .player { border-radius: 0; box-shadow: none; background: none; padding: 0 10px 8px; margin: 0; }
+.fc-page .pl-stage { height: calc(100svh - 172px); min-height: 300px; overflow: hidden; border-radius: 16px; background: radial-gradient(120% 140% at 30% 0, #1f5644 0, #174536 45%, #103428 100%); }
+.fc-page :not(main) + .fc .pl-stage { height: calc(100svh - 250px); }
+.fc-page .pl-board { display: block; overflow: hidden; cursor: default; }
+.kb-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; transition: transform 1s cubic-bezier(.45, .05, .2, 1); will-change: transform; }
+.fc-page .kb-wrap { position: absolute; background: none; box-shadow: none; border-radius: 0; }
+.fc-page .kb-wrap canvas { border-radius: 0; }
+.kb-page, .kb-ring { position: absolute; max-width: none; }
+.kb-over { position: absolute; inset: 0; width: 100%; height: 100%; }
+.kb-ring { overflow: visible; pointer-events: none; }
+.kb-ring path { fill: none; stroke-width: 9; stroke-linecap: round; stroke-dasharray: 1; }
+.kb-ring.grow path { animation: kb-ring .9s ease-in-out both; }
+@keyframes kb-ring { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+.fc-page .pl-cap { min-height: 3.6em; padding: 8px 10px 2px; font-family: Vazirmatn, sans-serif; font-weight: 700; font-size: clamp(17px, 1.75vw, 23px); line-height: 1.75; color: #fff; }
+.fc-page .fc-bar { max-width: 1100px; margin-inline: auto; }
+.fc-page .fc-info, .fc-page .fc-note { color: #bcd8cc; max-width: 1100px; margin-inline: auto; padding-inline: 12px; }
+@media (max-width: 620px) { .fc-page .pl-stage { height: calc(100svh - 270px); } }
+@media (prefers-reduced-motion: reduce) { .kb-world { transition: none; } .kb-ring.grow path { animation: none; } }

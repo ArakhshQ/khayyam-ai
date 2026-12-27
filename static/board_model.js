@@ -24,6 +24,7 @@
 
   var mctx = null;
   function measure(str, size, fam, weight) {
+    if (KB.handWidth) return KB.handWidth(str, size);                    // the free class writes with a hand, not with a font
     if (!mctx) mctx = document.createElement('canvas').getContext('2d');
     mctx.font = (weight || 500) + ' ' + size + 'px ' + (FAM[fam] || fam || FAM.body);
     return mctx.measureText(str).width;
@@ -138,7 +139,7 @@
       var el = mkEl(a, 'text', pre || 't');
       var raw = str(a.t != null ? a.t : a.text, 600); if (!raw) return null;
       var sz = (typeof a.size === 'number' ? KB.clamp(a.size, 14, 90) : (KB.own(SIZES, a.size) ? SIZES[a.size] : SIZES.m)) * P.ts;
-      var fam = a.font === 'display' || a.size === 'xl' ? 'display' : 'body', weight = a.bold || a.size === 'xl' ? 700 : 500;
+      var fam = a.font === 'display' || a.size === 'xl' ? 'display' : 'body', weight = a.bold || a.size === 'xl' ? 700 : (KB.WEIGHT || 500);
       var rtl = RTL_RE.test(raw), box, zn = KB.own(Z, a.zone) ? a.zone : (Array.isArray(a.box) || Array.isArray(a.at) ? null : 'main');
       if (Array.isArray(a.at)) { var ax = num(a.at[0], 10, 0, 100) * W / 100, ay = num(a.at[1], 10, 0, 100) * P.H / 100; box = [ax, ay, Math.min(W - ax - 10, W * .5), P.H - ay - 10]; if (rtl && !a.align) { box = [Math.max(10, ax - W * .5), ay, Math.min(ax - 10, W * .5), P.H - ay - 10]; } }
       else box = resolveBox(a, 'main');
@@ -546,6 +547,7 @@
       var M = 6, x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
       function see(x, y) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
       el.items.forEach(function (it) {
+        if (it.rot) return;                                                    // the free class looks for its own free place
         if (it.t === 's') it.pl.pts.forEach(function (p) { see(p[0], p[1]); });
         else if (it.mode === 'math') { see(it.x, it.y - it.lay.asc); see(it.x + it.boxW, it.y + it.lay.desc); }
         else if (it.lines) it.lines.forEach(function (l) { see(l.x, l.y); see(l.x + l.w, l.y + it.lh); });
@@ -570,6 +572,7 @@
     function speechSecs(s) { return Math.max(1.8, str(s, 1200).length / SPEECH_CPS); }
     var BUILD = { text: buildText, math: buildMath, line: buildShape, arrow: buildShape, rect: buildShape, circle: buildShape, ellipse: buildShape, poly: buildShape, path: buildShape, icon: buildShape,
                   yourturn: buildYourTurn, pie: buildPie, bars: buildBars, numberline: buildNumberline, graph: buildGraph, table: buildTable, dots: buildDots, mark: buildMark, anim: buildAnim, image: buildImage, art: buildArt };
+    var HELP = { mkEl: mkEl, newId: newId, strokesOf: strokesOf, addStroke: addStroke, growBox: growBox, measure: measure, ids: ids, warn: function (m) { warnings.push(m); }, get created() { return created; } };
     var scenes = Array.isArray(lesson.scenes) ? lesson.scenes.slice(0, 800) : [];
 
     /* ----- automatic layout (live class): text stacks in column "a", pictures go into slots of column "b" ----- */
@@ -648,7 +651,9 @@
       var before = snap(); S.before = before;
       var ops = (Array.isArray(sc.do) ? sc.do : []).slice(0, 16), full = false;
       var newPage = auto_ && ops.some(function (o) { return o && o.op === 'image' && o.big === true && o.made !== true; });      // the student's page (a made picture is drawn like any big drawing)
-      if (S.clear || again) {
+      if (KB.onErased && (sc.fresh || S.clear || again)) KB.onErased(HELP, 'all');
+      if (sc.fresh) { wipeAll(); S.fresh = true; S.wiped = true; }                        // a new page beside the old one: nothing to wipe
+      else if (S.clear || again) {
         var wn = (auto_ && !newPage) ? wipeNotes() : (wipeAll(), 'all');            // a clear keeps the student's page; only a new page replaces it
         S.wiped = true;
         if (wn === 'all' || wn.length) S.acts.push({ type: 'erase', targets: wn, natural: auto_ ? .7 : 1.1 });
@@ -672,12 +677,13 @@
         }
         if (op === 'erase') {
           var ts = a.target === 'all' || !a.target ? 'all' : (a.target === 'marks' ? Object.keys(marksUp) : [].concat(a.target).filter(function (t) { return typeof t === 'string' && ids[t]; }));
+          if (KB.onErased) KB.onErased(HELP, ts);
           if (ts === 'all') { wipeAll(); S.wiped = true; }
           else ts.forEach(function (t) {
             delete alive[t]; delete marksUp[t];
             if (ids[t] && ids[t].page) { occ.b = { cells: [], big: false }; Z.a = Za0.slice(); delete cursors.a; }     // the page itself was taken down
           });
-          if (ts === 'all' || ts.length) S.acts.push({ type: 'erase', targets: ts, natural: ts === 'all' ? (auto_ ? .9 : 1.1) : (ts.every(function (t) { return ids[t] && ids[t].kind === 'mark'; }) ? .2 : .8) });
+          if (ts === 'all' || ts.length) S.acts.push({ type: 'erase', targets: ts, natural: ts === 'all' ? (auto_ ? .9 : 1.1) : (ts.every(function (t) { return ids[t] && ids[t].kind === 'mark'; }) ? .2 : KB.STUDIO ? 1.5 : .8) });
           continue;
         }
         if (op === 'wait' || op === 'pause') { S.acts.push({ type: 'wait', natural: num(a.s, 1, .2, 6) }); continue; }
@@ -686,7 +692,7 @@
           else if (typeof a.target === 'string') S.dropped.push('point: ' + a.target + ' is no longer on the board');
           continue;
         }
-        var fn = KB.own(BUILD, op) ? BUILD[op] : null; if (!fn) { warnings.push('unknown op ' + op); continue; }
+        var fn = KB.own(BUILD, op) ? BUILD[op] : (KB.EXT && KB.own(KB.EXT, op) ? function (x) { return KB.EXT[op](x, HELP); } : null); if (!fn) { warnings.push('unknown op ' + op); continue; }
         if (auto_ && op === 'image' && !a.crop) {            // the same page is already up: keep it, do not draw it again
           var up = pageIds().filter(function (id) { return ids[id].img && ids[id].img.key === str(a.image, 8); });
           if (up.length) { if (a.id && !ids[a.id]) ids[a.id] = ids[up[0]]; continue; }
@@ -711,6 +717,8 @@
         var res; try { res = fn(a, 't'); } catch (err) { warnings.push('bad ' + op + ': ' + err.message); continue; }
         if (!res) continue;
         if (res.overflow) { full = true; break; }
+        if (res.act) { S.acts.push(res.act); continue; }
+        if (KB.onDrawn) KB.onDrawn(HELP, res);
         if (res.anim) {
           res.anim.zone = zoneName(a) || 'b'; res.anim.slot = beat.slot; res.anim.label = op + ' ' + str(a.kind, 12); alive[res.anim.id] = true;
           S.acts.push({ type: 'anim', anim: res.anim, natural: Math.min(res.anim.dur, 6) });

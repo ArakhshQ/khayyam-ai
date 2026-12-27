@@ -1,0 +1,186 @@
+/* The board knows where it is empty. Every drawn thing leaves its real strokes in a map of the page; from it the teacher's hand decides where the
+   next words fit (beside the thing they are about, sometimes a little slanted), which way an arrow can go without crossing anything, and where a
+   line can divide the page. Nothing is ever written over something else. Page units as in board_studio.js. Load after board_hand.js. */
+(function (global) {
+  'use strict';
+  var KB = global.KB, X = KB.EXT, W = 1000, H = 530, C = 5, NX = W / C, NY = H / C, SOFT = '#d6efe4', memo = {}, memoN = 0;
+  function n(v, d) { v = +v; return isFinite(v) ? v : d; }
+  function space(h) { return h.space || (h.space = { by: {}, last: null, split: null, count: 0 }); }
+
+  /* ───── the map ───── */
+  function dotAt(m, x, y) { var i = Math.floor(x / C), j = Math.floor(y / C); if (i >= 0 && j >= 0 && i < NX && j < NY) m.push(j * NX + i); }
+  function along(m, p) { for (var i = 1; i < p.length; i++) { var a = p[i - 1], b = p[i], k = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 4)); for (var q = 0; q <= k; q++) dotAt(m, a[0] + (b[0] - a[0]) * q / k, a[1] + (b[1] - a[1]) * q / k); } }
+  function fill(m, b) { for (var y = b[1] + 2; y < b[1] + b[3]; y += C) for (var x = b[0] + 2; x < b[0] + b[2]; x += C) dotAt(m, x, y); }
+  // a written line is one solid thing: no arrow may slip through between its letters
+  function block(m, it) {
+    var b = it.mode === 'text' ? [it.lines[0].x, it.lines[0].y + it.size * .3, it.lines[0].w, it.size * .85] : [it.x, it.y - it.lay.asc, it.boxW, it.boxH], r = it.rot || [0, 0, 0], c = Math.cos(r[0]), s = Math.sin(r[0]);
+    for (var v = 0; v <= b[3]; v += 4) for (var u = 0; u <= b[2]; u += 4) { var x = b[0] + u - r[1], y = b[1] + v - r[2]; dotAt(m, r[1] + x * c - y * s, r[2] + x * s + y * c); }
+  }
+  function cellsOf(r) {
+    var m = [], el = r.el, a = r.anim;
+    if (a) { if (a.bbox) fill(m, a.bbox); return m; }
+    if (!el) return m;
+    if (el.solid && el.bbox) fill(m, el.kind === 'text' ? [el.bbox[0] - 14, 0, el.bbox[2] + 28, el.bbox[1] + el.bbox[3] + 10] : el.bbox);
+    el.items.forEach(function (it) { if (it.t === 's') along(m, it.pl.pts); else if (it.t === 'x') { KB.handStrokes(it).s.forEach(function (s) { along(m, s.p); }); block(m, it); } else if (it.t === 'g') fill(m, [it.x, it.y, it.w, it.h]); });
+    return m;
+  }
+  KB.onDrawn = function (h, r) { var s = space(h), id = (r.el || r.anim).id; s.by[id] = cellsOf(r); s.count++; };
+  KB.onErased = function (h, ids) { if (ids === 'all') h.space = null; else if (h.space) ids.forEach(function (id) { delete h.space.by[id]; }); };
+  function grid(s, pad, skip) {                                          // 1 = taken, with a margin of pad cells around everything
+    var ck = pad + (skip ? '!' + skip.join() : '') + '#' + sign(s), old = s.grids || (s.grids = {}); if (old[ck]) return old[ck];
+    if (s.gridN > 24) { s.grids = old = {}; s.gridN = 0; } s.gridN = (s.gridN || 0) + 1;
+    var g = new Uint8Array(NX * NY), id, i, x, y, k; for (id in s.by) if (!skip || skip.indexOf(id) < 0) for (i = 0; i < s.by[id].length; i++) g[s.by[id][i]] = 1;
+    if (!pad) return (old[ck] = g); var r = new Uint8Array(NX * NY), o = new Uint8Array(NX * NY);
+    for (y = 0; y < NY; y++) for (x = 0; x < NX; x++) if (g[y * NX + x]) for (k = Math.max(0, x - pad); k <= Math.min(NX - 1, x + pad); k++) r[y * NX + k] = 1;
+    for (y = 0; y < NY; y++) for (x = 0; x < NX; x++) if (r[y * NX + x]) for (k = Math.max(0, y - pad); k <= Math.min(NY - 1, y + pad); k++) o[k * NX + x] = 1;
+    return (old[ck] = o);
+  }
+  function sign(s) { var q = 7, id, i, l; for (id in s.by) { l = s.by[id]; q = (q * 31 + l.length) | 0; for (i = 0; i < l.length; i += 9) q = (q * 33 + l[i]) | 0; } return q; }
+  function free(g, cx, cy, w, h, ang) {
+    var c = Math.cos(ang), s = Math.sin(ang), nx = Math.max(2, Math.ceil(w / 8)), ny = Math.max(2, Math.ceil(h / 8));
+    for (var i = 0; i <= nx; i++) for (var j = 0; j <= ny; j++) { var u = (i / nx - .5) * w, v = (j / ny - .5) * h, x = cx + u * c - v * s, y = cy + u * s + v * c; if (x < 12 || y < 8 || x > W - 12 || y > H - 8 || g[Math.floor(y / C) * NX + Math.floor(x / C)]) return false; }
+    return true;
+  }
+  function region(s, a) {
+    var r = [0, 0, W, H], p = a.part, q = s.split; var t = q && a.near; if (t && t[0] != null && q.x) p = t[0] + t[2] / 2 > q.x ? 'right' : 'left'; else if (t && q && q.y) p = t[1] + t[3] / 2 > q.y ? 'bottom' : 'top'; else if (!p && q) p = s.now;
+    if (p === 'right') r = [q && q.x ? q.x : 500, 0, W, H]; else if (p === 'left') r = [0, 0, q && q.x ? q.x : 500, H]; else if (p === 'top') r = [0, 0, W, q && q.y ? q.y : 270]; else if (p === 'bottom') r = [0, q && q.y ? q.y : 270, W, H];
+    return r;
+  }
+  function boxOf(h, t) { if (Array.isArray(t)) return t; var q = t && h.ids[t]; return q && q.bbox; }
+  // the best free place for something w x hh: {x, y (its middle), ang} or null
+  function find(h, a, w, hh, seed) {
+    var s = space(h), key = [JSON.stringify(a), Math.round(w), Math.round(hh), sign(s), s.split && (s.split.x || s.split.y), s.now, s.last && s.last.map(Math.round), boxOf(h, a.near)].join('~'); if (memo[key] !== undefined) return memo[key];
+    var t = boxOf(h, a.near), R = region(s, { part: a.part, near: t }), r = KB.rng(seed), want = a.x != null && a.y != null ? [n(a.x, 0), n(a.y, 0)] : null, best = null, L = s.last, tilts, D = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[a.side];
+    if (a.tilt != null) tilts = [n(a.tilt, 0)]; else if (want) tilts = [0]; else { var k = (r() < .5 ? -1 : 1) * (t ? 5 + r() * 7 : 1.5 + r() * 2.5); tilts = t ? [k, 0, -k] : [k * .5, 0]; }
+    for (var pad = 2; pad >= 1 && !best; pad--) {
+      var g = grid(s, pad), low = 1e9;
+      tilts.forEach(function (deg, ti) {
+        var ang = deg * Math.PI / 180, ew = Math.abs(w * Math.cos(ang)) + Math.abs(hh * Math.sin(ang)), eh = Math.abs(w * Math.sin(ang)) + Math.abs(hh * Math.cos(ang));
+        for (var y = R[1] + eh / 2 + 8; y <= R[3] - eh / 2 - 6; y += 9) for (var x = R[0] + ew / 2 + 14; x <= R[2] - ew / 2 - 12; x += 11) {
+          var c = ti * 5;
+          if (want) c += Math.hypot(x - want[0], y - want[1]);
+          else if (t) {
+            var dx = Math.max(t[0] - x - ew / 2, x - ew / 2 - t[0] - t[2], 0), dy = Math.max(t[1] - y - eh / 2, y - eh / 2 - t[1] - t[3], 0), gap = Math.hypot(dx, dy), ideal = a.link ? 46 : 14;
+            c += Math.abs(gap - ideal) * 1.6 + (gap < ideal * .5 ? 60 : 0); var vx = x - t[0] - t[2] / 2, vy = y - t[1] - t[3] / 2, vl = Math.hypot(vx, vy) || 1; c += vl * .12; if (D) c += (1 - (vx * D[0] + vy * D[1]) / vl) * 90;
+          } else if (a.art) { c += Math.abs(y - (R[1] + R[3]) / 2 - 70) * .7 + Math.abs(x - (R[0] + R[2]) / 2) * .4;
+          } else {                                                       // the next thought: under the last one, or a new place further up; from right to left
+var ly = L ? y - eh / 2 - (L[1] + L[3]) : -99; c += (R[2] - x - ew / 2) * .3 + (y < 66 ? 70 : 0); c += ly > -4 ? ly * .5 + Math.abs((x + ew / 2) - (L[0] + L[2])) * .15 : (L ? 130 : 0) + y * .5;
+          }
+          if (c >= low) continue; c += r() * 9; if (c >= low || !free(g, x, y, w, hh, ang)) continue; low = c; best = { x: x, y: y, ang: ang };
+        }
+      });
+      if (want && best && pad === 2) { var g1 = grid(s, 1); if (free(g1, want[0], want[1], w, hh, tilts[0] * Math.PI / 180)) best = { x: want[0], y: want[1], ang: tilts[0] * Math.PI / 180 }; }
+    }
+    if (memoN++ > 3000) { memo = {}; memoN = 0; } return (memo[key] = best);
+  }
+  function turned(w, h, p) { var c = Math.abs(Math.cos(p.ang)), s = Math.abs(Math.sin(p.ang)), ew = w * c + h * s, eh = w * s + h * c; return [p.x - ew / 2, p.y - eh / 2, ew, eh]; }
+
+  /* ───── words ───── */
+  function wrap(h, t, size, max) {
+    var out = []; String(t).split('\n').forEach(function (l) { var cur = ''; l.split(' ').forEach(function (w) { var q = cur ? cur + ' ' + w : w; if (cur && h.measure(q, size, 'body') > max) { out.push(cur); cur = w; } else cur = q; }); out.push(cur); });
+    if (out.length > 1) { var l = out.length, b = out[l - 1], a = out[l - 2].split(' '); while (a.length > 2 && h.measure(b, size, 'body') < h.measure(a.slice(0, -1).join(' '), size, 'body') * .55) { b = a.pop() + ' ' + b; } out[l - 2] = a.join(' '); out[l - 1] = b; }
+    return out;
+  }
+  X.note = function (a, h) {
+    var el = h.mkEl(a, 'text', 't'), s = space(h), base = n(a.size, 23), pos = null, L, w, hh, size, en, ew;
+    for (var k = 0; k < 4 && !pos; k++) {                                // first at full size; if there is really no room, narrower and smaller
+      size = base * [1, 1, .88, .78][k]; var dari = KB.RTL_RE.test(a.t), z = dari ? size * 1.14 : size, max = n(a.w, a.near ? 230 : 400) * [1, .62, .7, .55][k];
+      L = wrap(h, a.t, z, max); en = a.en ? size * .8 : 0; ew = en ? h.measure(a.en, en, 'body') : 0; w = Math.max.apply(null, L.map(function (l) { return h.measure(l, z, 'body'); })); 
+      var beside = en && L.length === 1; w = beside ? w + ew + 14 : Math.max(w, ew); var lh = z * 1.4; hh = L.length * lh + (en && !beside ? en * 1.35 : 0); var q = Object.assign({}, a); if (a.x != null && !a.mid) q.x = dari ? a.x - w / 2 : +a.x + w / 2; if (a.y != null) q.y = +a.y + hh / 2; var room = size >= 26 && !a.near ? 22 : 0; pos = find(h, q, w + room, hh + room, el.seed);
+    }
+    if (!pos) { h.warn('no room for "' + String(a.t).slice(0, 30) + '"'); return null; }
+    var rot = [pos.ang, pos.x, pos.y], x0 = pos.x - w / 2, y0 = pos.y - hh / 2;
+    function put(t, x, y, sz, color) { var tw = h.measure(t, sz, 'body'), d = Math.max(.3, t.replace(/\s/g, '').length / 15); el.items.push({ t: 'x', mode: 'text', lines: [{ s: t, x: x, y: y, w: tw, rtl: KB.RTL_RE.test(t) }], size: sz, lh: sz * 1.6, fam: 'body', weight: a.bold ? 800 : 400, color: color, t0: el.dur, d: d, rot: rot }); el.dur += d + .05; }
+    L.forEach(function (l, i) { var tw = h.measure(l, z, 'body'); put(l, dari ? x0 + w - tw : x0, y0 + i * lh - z * .1, z, el.color); });
+    if (en) { if (beside) put(a.en, dari ? x0 : x0 + w - ew, y0 + z * .16, en, SOFT); else put(a.en, dari ? x0 + w - ew : x0, y0 + L.length * lh - en * .1, en, SOFT); }
+    el.bbox = turned(w, hh, pos); if (!a.near) s.last = el.bbox; joined(a, h, el); return { el: el };
+  };
+  X.eq = function (a, h) {
+    var el = h.mkEl(a, 'math', 'm'), s = space(h), base = n(a.size, 32), pos, L, w, hh, z;
+    for (var k = 0; k < 3 && !pos; k++) { z = base * [1, .85, .72][k]; L = KB.mathLayout(String(a.m), z, 'fa', function (t, q) { return h.measure(t, q, 'math'); }); w = L.w; hh = L.asc + L.desc; var q = Object.assign({}, a); if (a.y != null) q.y = +a.y + hh / 2; var room = z >= 30 && !a.near ? 22 : 5; pos = find(h, q, w + room, hh + room, el.seed); }
+    if (!pos) { h.warn('no room for ' + a.m); return null; }
+    el.items.push({ t: 'x', mode: 'math', lay: L, x: pos.x - w / 2, y: pos.y - hh / 2 + L.asc, size: z, color: el.color, t0: 0, d: .6 + w / 230, boxW: w, boxH: hh, rot: [pos.ang, pos.x, pos.y] });
+    el.dur = .6 + w / 230; el.bbox = turned(w, hh, pos); if (!a.near) s.last = el.bbox; joined(a, h, el); return { el: el };
+  };
+  var pic = X.pic;
+  X.pic = function (a, h) {                                              // with a place of its own, or wherever there is room
+    if (a.x != null) return pic(a, h); var v = KB.ART[KB.artName(a.art)]; if (!v) return null; v = v.vb || [0, 0, 100, v.h || 100]; var w = n(a.w, 90), hh = w * v[3] / v[2], p = find(h, Object.assign({ tilt: 0 }, a), w, hh, KB.hash(a.art + (a.id || '')));
+    if (!p) { h.warn('no room for the drawing ' + a.art); return null; } var r = pic(Object.assign({}, a, { x: p.x - w / 2, y: p.y + hh / 2 }), h); if (r && a.link) joined(a, h, r.el); return r;
+  };
+  // words that belong to a thing are written first; then the hand draws the small arrow from the words to the thing
+  function joined(a, h, el) {
+    var t = a.link && boxOf(h, a.near); if (!t) return; var s = space(h), g = grid(s, 0, [a.near, s.line]), rt = route(g, el.bbox, t, el.seed); 
+    stroke(h, el, rt, a.link === 'line' ? null : 1, a.lc ? KB.color(a.lc) : el.color, 2.4);
+  }
+
+  /* ───── arrows that find their way ───── */
+  function ports(b, gap) { var x = b[0], y = b[1], w = b[2], h = b[3], o = []; [.2, .5, .8].forEach(function (f) { var c = f === .5 ? 0 : 6; o.push([x + w * f, y - gap, c], [x + w * f, y + h + gap, c], [x - gap, y + h * f, c], [x + w + gap, y + h * f, c]); }); return o; }
+  function bend(p, q, k, e) { var dx = q[0] - p[0], dy = q[1] - p[1], m = [(p[0] + q[0]) / 2 - dy * k, (p[1] + q[1]) / 2 + dx * k], o = []; for (var i = 0; i <= 24; i++) { var t = i / 24, u = 1 - t; o.push([u * u * p[0] + 2 * u * t * m[0] + t * t * q[0], u * u * p[1] + 2 * u * t * m[1] + t * t * q[1]]); } return o; }
+  function route(g, A, B, seed) {
+    var P = ports(A, 7), Q = ports(B, 8), best = null, low = 1e9, r = KB.rng(seed), K = [.12, -.12, .24, -.24, .42, -.42, .65, -.65, 0];
+    function inside(b, x, y, m) { return x > b[0] - m && x < b[0] + b[2] + m && y > b[1] - m && y < b[1] + b[3] + m; }
+    P.forEach(function (p) { Q.forEach(function (q) { var d = Math.hypot(p[0] - q[0], p[1] - q[1]), b0 = d + p[2] + q[2]; if (b0 >= low) return; K.forEach(function (k) {
+      var c = b0 + d * Math.abs(k) * .5 + (k ? 0 : 7) + r() * 5 + (d < 16 ? 70 : 0); if (c >= low) return; var o = bend(p, q, k), i;
+      for (i = 0; i < o.length && c < low; i++) { var x = o[i][0], y = o[i][1]; if (x < 6 || y < 6 || x > W - 6 || y > H - 6) c += 400; else { if (g[Math.floor(y / C) * NX + Math.floor(x / C)]) c += 90; if (inside(A, x, y, 2) || inside(B, x, y, 2)) c += 90; } }
+      if (c < low) { low = c; best = o; }
+    }); }); });
+    if (best) { var hits = best.filter(function (p) { return p[0] < 6 || p[1] < 6 || p[0] > W - 6 || p[1] > H - 6 || g[Math.floor(p[1] / C) * NX + Math.floor(p[0] / C)]; }).length; if (hits) best = around(g, A, B, best) || best; }
+    return best;
+  }
+  // no straight bow is free: look for a way around everything, cell by cell, then draw it as one soft line
+  function around(g0, A, B, old) {
+    var g = new Uint8Array(NX * NY), i, x, y, u, v, N = NX * NY; for (i = 0; i < N; i++) if (g0[i]) { x = i % NX; y = (i / NX) | 0; for (v = -2; v < 3; v++) for (u = -2; u < 3; u++) if (x + u >= 0 && x + u < NX && y + v >= 0 && y + v < NY) g[(y + v) * NX + x + u] = Math.max(g[(y + v) * NX + x + u], u || v ? 1 : 2); }
+    var cost = new Float32Array(N).fill(1e9), from = new Int32Array(N).fill(-1), Q = [], b = B, goal = {}, end = -1;
+    function into(bx, x, y, m) { x = x * C + 2; y = y * C + 2; return x > bx[0] - m && x < bx[0] + bx[2] + m && y > bx[1] - m && y < bx[1] + bx[3] + m; }
+    for (y = 1; y < NY - 1; y++) for (x = 1; x < NX - 1; x++) { i = y * NX + x; if (g[i] < 2 && into(A, x, y, 9) && !into(A, x, y, 4)) { cost[i] = 0; Q.push(i); } if (g[i] < 2 && into(B, x, y, 10) && !into(B, x, y, 5)) goal[i] = 1; }
+    var buckets = [Q], k; for (k = 0; k < buckets.length && end < 0; k++) { Q = buckets[k] || []; for (var qi = 0; qi < Q.length; qi++) { i = Q[qi]; if (Math.floor(cost[i]) !== k) continue; if (goal[i]) { end = i; break; } x = i % NX; y = (i / NX) | 0; for (v = -1; v < 2; v++) for (u = -1; u < 2; u++) { if (!u && !v || x + u < 1 || y + v < 1 || x + u >= NX - 1 || y + v >= NY - 1) continue; var j = (y + v) * NX + x + u; if (g[j] > 1 || into(A, x + u, y + v, 3) || into(B, x + u, y + v, 3)) continue; var c = cost[i] + (u && v ? 1.41 : 1) * (g[j] ? 5 : 1); if (c < cost[j]) { cost[j] = c; from[j] = i; var bk = Math.floor(c); (buckets[bk] || (buckets[bk] = [])).push(j); } } } }
+    if (end < 0) return null; var P = []; for (i = end; i >= 0; i = from[i]) P.unshift([(i % NX) * C + 2.5, ((i / NX) | 0) * C + 2.5]); if (P.length < 4) return null;
+    P = KB.resample(P, 6); for (k = 0; k < 14; k++) P = P.map(function (p, i) { if (!i || i === P.length - 1) return p; var q = [(P[i - 1][0] + p[0] * 2 + P[i + 1][0]) / 4, (P[i - 1][1] + p[1] * 2 + P[i + 1][1]) / 4]; return g0[Math.floor(q[1] / C) * NX + Math.floor(q[0] / C)] ? p : q; });
+    return P;
+  }
+  function stroke(h, el, pts, head, color, w) {
+    if (!pts) return; var e = pts[pts.length - 1], q = pts[Math.max(0, pts.length - 5)], keep = el.bbox && el.bbox.slice(); h.strokesOf(el, [KB.wobble(pts, el.seed, .9, 7)], { color: color, w: w, speed: 520 });
+    if (head) h.strokesOf(el, KB.arrowHead(q[0], q[1], e[0], e[1], el.seed + 9, 8 + w * 1.7), { color: color, w: w, speed: 520 }); if (keep) el.bbox = keep;
+  }
+  // the word of an arrow sits right beside it, wherever along it there is room
+  function tag(h, el, a, rt, side) {
+    var s = space(h), z = n(a.size, 19) * (KB.RTL_RE.test(a.t) ? 1.14 : 1), ez = z * .74, tw = h.measure(a.t, z, 'body'), ew = a.en ? h.measure(a.en, ez, 'body') : 0, w = Math.max(tw, ew), hh = z * 1.25 + (a.en ? ez * 1.25 : 0), pos = null;
+    s.by['~'] = cellsOf({ el: el });
+    [.5, .35, .65, .22, .78, .95].some(function (f) { var m = rt[Math.round((rt.length - 1) * f)], p = find(h, { near: [m[0] - 1, m[1] - 1, 2, 2], side: side, tilt: side ? 0 : null }, w, hh, el.seed), b = p && turned(w, hh, p); if (b && Math.hypot(Math.max(b[0] - m[0], m[0] - b[0] - b[2], 0), Math.max(b[1] - m[1], m[1] - b[1] - b[3], 0)) < 32) pos = p; return pos; }); delete s.by['~'];
+    if (!pos) { h.warn('no room for the word at an arrow: ' + a.t); return; }
+    [[a.t, z, tw, 0, el.color], a.en && [a.en, ez, ew, z * 1.2, SOFT]].forEach(function (q) { if (!q) return; var d = q[0].length / 15 + .2; el.items.push({ t: 'x', mode: 'text', lines: [{ s: q[0], x: pos.x - q[2] / 2, y: pos.y - hh / 2 + q[3] - q[1] * .1, w: q[2], rtl: KB.RTL_RE.test(q[0]) }], size: q[1], lh: q[1] * 1.6, fam: 'body', weight: 400, color: q[4], t0: el.dur, d: d, rot: [pos.ang, pos.x, pos.y] }); el.dur += d; });
+  }
+  var arr = X.arr;
+  X.arr = function (a, h) {
+    var r = arr(Object.assign({}, a, { t: null, en: null }), h); if (!r || !a.t) return r; var it = r.el.items.filter(function (i) { return i.t === 's'; })[0]; if (!it) return r;
+    var P = it.pl.pts, up = Math.abs(P[P.length - 1][1] - P[0][1]) > Math.abs(P[P.length - 1][0] - P[0][0]); tag(h, r.el, a, P, a.at || (up ? 'right' : 'up')); return r;
+  };
+  X.tie = function (a, h) {
+    var p = boxOf(h, a.a), q = boxOf(h, a.b); if (!p || !q) return null; var el = h.mkEl(Object.assign({ color: 'orange' }, a), 'arrow', 'f'), rt = route(grid(space(h), 0, [a.a, a.b, space(h).line]), p, q, el.seed); stroke(h, el, rt, !a.plain, el.color, n(a.w, 2.8));
+    if (a.t && rt) tag(h, el, a, rt);
+    return { el: el };
+  };
+
+  /* ───── lines that order the page, and playful ones ───── */
+  X.split = function (a, h) {                                            // a line down (or across) the board: this part is done, we go on in the other one
+    var s = space(h), g = grid(s, 1), low = 1e9, at = null, across = a.dir === 'across', N = across ? NY : NX, M = across ? NX : NY, from = n(a.from, across ? 20 : 74), i, j;
+    for (i = Math.floor(N * .28); i < N * .74; i++) { var c = Math.abs(i / N - n(a.at, 50) / 100) * 60; for (j = Math.floor(from / C); j < M - 2; j++) if (g[across ? i * NX + j : j * NX + i]) c += 9; if (c < low) { low = c; at = i * C + 2; } }
+    var el = h.mkEl(Object.assign({ color: 'white' }, a), 'line', 'f'), pts = [], nz = KB.noise(el.seed), end = across ? W - 20 : H - 18, runs = [[]];
+    for (i = from; i <= end; i += 6) { var v = at + nz(i / 90) * 4, hit = g[across ? Math.floor(v / C) * NX + Math.floor(i / C) : Math.floor(i / C) * NX + Math.floor(v / C)]; if (hit) { if (runs[runs.length - 1].length) runs.push([]); } else runs[runs.length - 1].push(across ? [W - i, v] : [v, i]); }
+    h.strokesOf(el, runs.filter(function (q) { return q.length > 2; }), { color: '#a9cdbd', w: 2.4, speed: 900 }); s.split = across ? { y: at } : { x: at }; s.now = across ? 'bottom' : 'left'; s.last = null; s.line = el.id; return { el: el };
+  };
+  X.wiggle = function (a, h) {                                           // a wavy line around a thing, or under it: this is the one we talk about
+    var b = boxOf(h, a.of); if (!b) return null; var el = h.mkEl(Object.assign({ color: 'orange' }, a), 'mark', 'k'), o = [], i, z = 4;
+    if (a.under) { var y = b[1] + b[3] + 5, k = Math.max(4, Math.round(b[2] / 9)); for (i = 0; i <= k * 4; i++) o.push([b[0] + b[2] - b[2] * i / (k * 4), y + Math.sin(i / 4 * Math.PI * 2) * 2.8]); }
+    else {                                                               // the soft shape first, then the waves along it, all of one size
+      var rx = b[2] / 2 + 11, ry = b[3] / 2 + 9, cx = b[0] + b[2] / 2, cy = b[1] + b[3] / 2, S = [], pw = b[3] > 60 ? .24 : .5; for (i = 0; i <= 160; i++) { var t = -1.9 - i / 160 * Math.PI * 2 * 1.01, ct = Math.cos(t), st = Math.sin(t); S.push([cx + Math.sign(ct) * Math.pow(Math.abs(ct), pw) * rx, cy + Math.sign(st) * Math.pow(Math.abs(st), pw) * ry]); }
+      S = KB.resample(S, 2.5); var waves = Math.round(S.length * 2.5 / 24); for (i = 0; i < S.length; i++) { var u = S[Math.max(0, i - 3)], v = S[Math.min(S.length - 1, i + 3)], l = Math.hypot(v[0] - u[0], v[1] - u[1]) || 1, m = Math.sin(i / S.length * waves * Math.PI * 2) * 2.7; o.push([S[i][0] - (v[1] - u[1]) / l * m, S[i][1] + (v[0] - u[0]) / l * m]); }
+    }
+    o = o.map(function (p) { return [KB.clamp(p[0], 7, W - 7), KB.clamp(p[1], 7, H - 7)]; }); h.strokesOf(el, [o], { color: el.color, w: 2.6, speed: 620 }); return { el: el, noBox: true };
+  };
+  X.brace = function (a, h) {                                            // } these belong together
+    var B = [].concat(a.of).map(function (t) { return boxOf(h, t); }).filter(Boolean); if (!B.length) return null; var y0 = Math.min.apply(null, B.map(function (b) { return b[1]; })), y1 = Math.max.apply(null, B.map(function (b) { return b[1] + b[3]; })), left = a.side !== 'right', x = left ? Math.min.apply(null, B.map(function (b) { return b[0]; })) - 9 : Math.max.apply(null, B.map(function (b) { return b[0] + b[2]; })) + 9, k = left ? -1 : 1, m = (y0 + y1) / 2, el = h.mkEl(Object.assign({ color: 'yellow' }, a), 'path', 'f');
+    h.strokesOf(el, KB.parsePath('M ' + x + ' ' + y0 + ' C ' + (x + k * 15) + ' ' + y0 + ' ' + (x + k * 2) + ' ' + m + ' ' + (x + k * 17) + ' ' + m + ' C ' + (x + k * 2) + ' ' + m + ' ' + (x + k * 15) + ' ' + y1 + ' ' + x + ' ' + y1, 5), { w: 2.8, speed: 520 }); return { el: el };
+  };
+  KB.pageMap = function (h) { return space(h); };
+})(window);

@@ -132,7 +132,7 @@
     var k = i0;
     while (k < i1) {
       var e = Math.min(i1, k + 3), mid = (cum[k] + cum[e]) / 2;
-      ctx.lineWidth = w * (.94 + .16 * nz(mid / 38));
+      ctx.lineWidth = w * (KB.STUDIO ? .9 + .34 * nz(mid / 26) : .94 + .16 * nz(mid / 38));
       ctx.beginPath(); ctx.moveTo(pts[k][0], pts[k][1]);
       for (var j = k + 1; j <= e; j++) ctx.lineTo(pts[j][0], pts[j][1]);
       ctx.stroke();
@@ -179,7 +179,7 @@
       var lay = it.lay;
       lay.ops.forEach(function (o) {
         if (o.k === 't') {
-          x.font = '500 ' + (o.size * S) + 'px ' + KB.FAM.math; x.direction = 'ltr'; x.textAlign = 'left'; x.textBaseline = 'alphabetic';
+          x.font = (KB.STUDIO ? '600 ' : '500 ') + (o.size * S) + 'px ' + KB.FAM.math; x.direction = 'ltr'; x.textAlign = 'left'; x.textBaseline = 'alphabetic';
           x.globalAlpha = 1; x.fillText(o.s, (o.x + pad) * S, (o.y + lay.asc + pad) * S);
         } else {
           x.lineWidth = o.w * S; x.lineCap = 'round'; x.lineJoin = 'round'; x.globalAlpha = 1;
@@ -197,8 +197,8 @@
     if (it._tr && it._tr.S === this.S) return it._tr.none ? null : it._tr;
     it._tr = { S: this.S, none: true };
     if (it.bg) return null;
-    var rs = this.raster(it), k = Math.min(1, 34 / (it.size * this.S)), w = Math.ceil(rs.canvas.width * k) + 2, h = Math.ceil(rs.canvas.height * k) + 2;
-    if (w * h > 600000) return null;
+    var rs = this.raster(it), k = Math.min(1, (this.fine || 34) / (it.size * this.S)), w = Math.ceil(rs.canvas.width * k) + 2, h = Math.ceil(rs.canvas.height * k) + 2;
+    if (w * h > (this.fine ? 1600000 : 600000)) return null;
     var c = document.createElement('canvas'); c.width = w; c.height = h;
     var x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.drawImage(rs.canvas, 1, 1, rs.canvas.width * k, rs.canvas.height * k);
     var d; try { d = x.getImageData(0, 0, w, h).data; } catch (e) { return null; }
@@ -263,11 +263,11 @@
         var deg = 0; for (var q = 0; q < 8; q++) deg += sk[i + N[q]];
         var X = i % w, Y = (i / w) | 0, sc = (o.rtl ? X : -X) + (deg <= 1 ? unit * .3 : 0) - Y * .35; if (sc > bs) { bs = sc; s = i; }
       });
-      var stack = [s], cur = s, dir = [0, 0]; used[s] = 1; add(s, true);
-      while (stack.length) {
+      var stack = [s], cur = s, dir = [0, 0]; used[s] = 1; add(s, true); path[path.length - 1].dot = Math.max(o.x1 - o.x0, o.y1 - o.y0) < unit * .15;
+      while (true) {
         var nx = -1, nb = -1e9;
         for (var q = 0; q < 8; q++) { var m = cur + N[q]; if (!sk[m] || used[m]) continue; var ex = (m % w) - (cur % w), ey = ((m / w) | 0) - ((cur / w) | 0), sc = (ex * dir[0] + ey * dir[1]) / Math.hypot(ex, ey); if (sc > nb) { nb = sc; nx = m; } }
-        if (nx < 0) { cur = stack.pop(); dir = [0, 0]; continue; }
+        if (nx < 0) { if (!stack.length) break; cur = stack.pop(); dir = [0, 0]; continue; }
         var last = path[path.length - 1], far = Math.abs((nx % w) - last.x) > 1 || Math.abs(((nx / w) | 0) - last.y) > 1;
         used[nx] = 1; dir = [dir[0] * .6 + (nx % w) - (cur % w), dir[1] * .6 + ((nx / w) | 0) - ((cur / w) | 0)]; stack.push(nx); cur = nx; add(nx, far);
       }
@@ -363,6 +363,11 @@
         var qg = instant ? 1 : KB.clamp((t - it.t0) / it.d, 0, 1);
         if (qg <= 0 || st.ended) return;
         self.setLogical(ctx);
+        if (it.plan.sk) {                                       // a pencil drawing: only the new strokes, nothing is wiped
+          var dk = KB.drawSketch(ctx, it.plan, st.idx, qg, function (c, col) { return self.pattern(c, col); });
+          st.idx = dk.i; st.started = true; if (qg >= 1) st.ended = true; if (dk.pen) st.pen = dk.pen; if (qg < 1 && st.pen) pen = st.pen;
+          return;
+        }
         if (st.started) ctx.clearRect(it.x - 8, it.y - 8, it.w + 16, it.h + 16);
         var gp = KB.drawArt(ctx, it.plan, qg, function (c, col) { return self.pattern(c, col); });
         st.started = true; if (qg >= 1) st.ended = true;
@@ -582,7 +587,7 @@
   P.load = function (lesson) {
     var self = this;
     this.lesson = lesson;
-    var fonts = ['400 30px Amiri', '700 30px Amiri', '500 30px Vazirmatn', '700 30px Vazirmatn'];
+    var fonts = (KB.STUDIO ? ['400 30px KHand'] : []).concat(['400 30px Amiri', '700 30px Amiri', '500 30px Vazirmatn', '700 30px Vazirmatn']);
     var wait = Promise.race([Promise.all(fonts.map(function (f) { return document.fonts ? document.fonts.load(f, 'ابپ۱۲۳abc') : Promise.resolve(); })), new Promise(function (r) { setTimeout(r, 2500); })]);
     return wait.then(function () {
       self.chooseProfile(); self.profile = self.nextProfile; self.sizeCanvases(); self.paintBg();
@@ -632,6 +637,7 @@
     this.world = []; this.anims = []; this.fxs = []; this.particles = []; this.pen = null; this.wets = []; this.ghosts = []; if (!this.live) this.ptr = null; this.paintBg();
     var alive = [], liveAnims = [], self = this;
     for (var s = 0; s < i; s++) {
+      if (this.model.scenes[s].fresh) { alive = []; liveAnims = []; }
       this.model.scenes[s].acts.forEach(function (a) {
         if (a.type === 'draw') alive.push(a.el);
         else if (a.type === 'anim') liveAnims.push(a.anim);
@@ -641,6 +647,7 @@
         }
       });
     }
+    if (this.model.scenes[i].fresh) { alive = []; liveAnims = []; }
     alive.forEach(function (el) { var e = { el: el, sts: null }; self.world.push(e); self.finishEl(e); });
     liveAnims.forEach(function (a) { self.anims.push(self.liveAnim(a, true)); });
     this.sceneIdx = i; this.st = 0; this.atEnd = false; this.waitingAsk = -1; this.startScene();
