@@ -35,7 +35,7 @@ chk('an older page is refused',ask('old')[0]==409)
 os.environ.update(FREE_GEMINI_KEY='g',FREE_AZURE_SPEECH_KEY='a',FREE_AZURE_SPEECH_REGION='eastus',FREE_VOICE='test-'+os.urandom(4).hex())
 seen={}; calls=[]
 def fake(t):
-    def f(model,system,prompt,key): seen.update(model=model,prompt=prompt,key=key); yield from [t[i:i+7] for i in range(0,len(t),7)]
+    def f(model,system,prompt,key,wait=0): seen.update(model=model,prompt=prompt,key=key); yield from [t[i:i+7] for i in range(0,len(t),7)]
     return f
 F.brain_stream=fake('{"say":"دو جمع دو چهار می‌شود.","do":[{"op":"math","m":"2+2=4"}]}\n{"say":"غلط","do":[{"op":"math","m":"2+3=6"}]}\n{"say":"بعدی"}')
 k=cls(); s,o=ask(k,'دو جمع دو؟',model='gpt-6.2-sol')
@@ -50,6 +50,19 @@ os.environ['FREE_USER_DAILY_ASKS']='2'; chk('daily question limit',ask(k)[0]==42
 def boom(*a):
     raise F.FreeError('limit','429'); yield
 os.environ['FREE_USER_DAILY_ASKS']='99'; F.brain_stream=boom; chk('Google limit is told plainly',ask(k)[1]==[{'type':'error','code':'limit'}])
+tried=[]
+def busy(model,system,prompt,key,wait=0):
+    tried.append(model)
+    if len(tried)<3: raise F.FreeError('busy','503')
+    yield '{"say":"سلام شاگرد"}'
+F.brain_stream=busy; o=ask(k,model=F.BRAINS[1])[1]
+chk('overloaded model: the next free one answers',tried==[F.BRAINS[1],F.BRAINS[0],F.SPARES[0]] and o[0]['model']==F.SPARES[0] and o[0]['type']=='beat',(tried,o))
+def half(model,system,prompt,key,wait=0):
+    tried.append(model); yield '{"say":"نیم جواب"}'; raise F.FreeError('busy','cut')
+tried.clear(); F.brain_stream=half; o=ask(k)[1]; chk('cut off in the middle: no second model starts over',len(tried)==1 and [x['type'] for x in o]==['beat','error'],(tried,o))
+def nokey(model,*a):
+    tried.append(model); raise F.FreeError('key','403'); yield
+tried.clear(); F.brain_stream=nokey; o=ask(k)[1]; chk('a refused key is told at once',len(tried)==1 and o[0]['code']=='key',(tried,o))
 import shutil,glob
 for f in glob.glob(os.path.join(A.app.instance_path,'free-voice','*.mp3')):
     if open(f,'rb').read()==b'mp3': os.remove(f)

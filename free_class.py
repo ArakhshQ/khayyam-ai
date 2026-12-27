@@ -30,6 +30,10 @@ import metering
 
 GEMMA_URL = 'https://generativelanguage.googleapis.com/v1beta/models/%s:streamGenerateContent?alt=sse'
 BRAINS = ('gemma-4-26b-a4b-it', 'gemma-4-31b-it')          # the first is the quicker one, the second the larger one
+# When Google says a model is overloaded or used up (it happens on the free plan), or it stays silent, the next one answers.
+# The spare models are on the free plan of the same key too.
+SPARES = [m.strip() for m in (os.getenv('FREE_SPARE_MODELS') or 'gemini-3.5-flash-lite,gemini-3.1-flash-lite').split(',') if m.strip()]
+FIRST_WORD_S = 9                                           # no answer after this many seconds: ask the next model
 MAX_BEATS = 9
 MAX_CLASSES = 200
 
@@ -131,21 +135,21 @@ class FreeError(Exception):
         self.code = code
 
 
-def brain_stream(model, system, prompt, key):
+def brain_stream(model, system, prompt, key, wait=45):
     """Yields the pieces of Gemma's answer as they are written."""
     body = {'systemInstruction': {'parts': [{'text': system}]},
             'contents': [{'role': 'user', 'parts': [{'text': prompt}]}],
             'generationConfig': {'temperature': .5, 'maxOutputTokens': 3000, 'thinkingConfig': {'thinkingLevel': 'minimal'}}}
     try:
         with httpx.stream('POST', GEMMA_URL % model, json=body, headers={'x-goog-api-key': key},
-                          timeout=httpx.Timeout(45, connect=10)) as r:
+                          timeout=httpx.Timeout(wait, connect=8)) as r:
             if r.status_code >= 400:
                 r.read()
                 try:
                     msg = str((r.json().get('error') or {}).get('message') or '')[:300]
                 except (ValueError, AttributeError):
                     msg = ''
-                raise FreeError('limit' if r.status_code == 429 else 'key' if r.status_code in (401, 403) else 'brain',
+                raise FreeError('limit' if r.status_code == 429 else 'key' if r.status_code in (401, 403) else 'busy' if r.status_code >= 500 else 'brain',
                                 'Google HTTP %d %s' % (r.status_code, msg))
             for line in r.iter_lines():
                 if not line.startswith('data:'):
@@ -159,7 +163,31 @@ def brain_stream(model, system, prompt, key):
                         if p.get('text') and not p.get('thought'):
                             yield p['text']
     except httpx.HTTPError as exc:
-        raise FreeError('brain', 'network: %s' % type(exc).__name__) from exc
+        raise FreeError('busy', 'network: %s' % type(exc).__name__) from exc
+
+
+def brain_answer(first, system, prompt, key, note=lambda *a: None):
+    """Yields (model, piece). Moves to the next free model as long as nothing has been said yet."""
+    models = [first] + [m for m in BRAINS + tuple(SPARES) if m != first]
+    worst = None
+    for n, m in enumerate(models):
+        stream, spoke = brain_stream(m, system, prompt, key, FIRST_WORD_S if n < len(models) - 1 else 30), False
+        try:
+            for piece in stream:
+                spoke = True
+                yield m, piece
+            if spoke:
+                return
+            exc = FreeError('empty', 'no words')
+        except FreeError as e:
+            exc = e
+        finally:
+            stream.close()
+        note(m, exc)
+        if spoke or exc.code == 'key':
+            raise exc
+        worst = exc if worst is None or exc.code in ('busy', 'limit') else worst
+    raise worst
 
 
 def azure_voice(say, key, region, voice):
@@ -286,8 +314,12 @@ def register(app, *, db, limiter, login_required, current_user):
             t0, reader, sent, stream = time.time(), BeatReader(), 0, None
             line = lambda o: json.dumps(o, ensure_ascii=False) + '\n'
             try:
-                stream = brain_stream(model, PROMPT + _teaching_ref(), prompt, key) if key else example_stream()
-                for piece in stream:
+                if key:
+                    stream = brain_answer(model, PROMPT + _teaching_ref(), prompt, key,
+                                          lambda m, e: app.logger.warning('free class: %s after %.1f s: %s', m, time.time() - t0, e))
+                else:
+                    stream = (('example', p) for p in example_stream())
+                for who, piece in stream:
                     for raw in reader.feed(piece):
                         with lock:
                             if c['turn'] != turn or sent >= MAX_BEATS:
@@ -303,10 +335,9 @@ def register(app, *, db, limiter, login_required, current_user):
                             c['beats'].append(beat)
                             c['log'].append(('b', i))
                         sent += 1
-                        yield line({'type': 'beat', 'i': i, 'beat': beat, 'missing': missing, 'ms': int((time.time() - t0) * 1000)})
+                        yield line({'type': 'beat', 'i': i, 'beat': beat, 'missing': missing, 'model': who, 'ms': int((time.time() - t0) * 1000)})
                 yield line({'type': 'done', 'ms': int((time.time() - t0) * 1000)} if sent else {'type': 'error', 'code': 'empty'})
             except FreeError as exc:
-                app.logger.warning('free class: %s', exc)
                 yield line({'type': 'error', 'code': exc.code})
             finally:
                 if stream is not None:

@@ -7,7 +7,7 @@
   var audio = new Audio(), devVoice = null, synth = window.speechSynthesis;
   var SILENCE = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
   var MSG = { limit: 'سهمیهٔ رایگان فعلاً تمام شده است. کمی بعد دوباره بپرسید.', key: 'کلید گوگل قبول نشد. کلید را در فایل ‎.env ببینید.',
-    old: 'این صنف در جای دیگری باز شده است. صفحه را تازه کنید.', empty: 'استاد جواب روشنی نداد. لطفاً سؤال را کمی دیگر بپرسید.' };
+    old: 'این صنف در جای دیگری باز شده است. صفحه را تازه کنید.', busy: 'سرویس رایگان گوگل فعلاً مصروف است. یک دقیقه بعد دوباره بپرسید.', empty: 'استاد جواب روشنی نداد. لطفاً سؤال را کمی دیگر بپرسید.' };
 
   function pickVoice() { devVoice = synth ? synth.getVoices().filter(function (v) { return /^(fa|prs)/i.test(v.lang); })[0] || null : null; mode(); }
   function mode() {
@@ -16,7 +16,7 @@
   }
   function cap(t) { if (window.MathDir) window.MathDir.fill($('cap'), t); else $('cap').textContent = t; }
   function secs(ms) { return (ms / 1000).toFixed(1) + 's'; }
-  function times() { $('times').textContent = T.beat ? 'first sentence ' + secs(T.beat) + (T.voice ? ' · starts teaching ' + secs(T.voice) : '') + (T.done ? ' · all written ' + secs(T.done) : '') : ''; }
+  function times() { $('times').textContent = T.beat ? (T.model || '') + ' · first sentence ' + secs(T.beat) + (T.voice ? ' · starts teaching ' + secs(T.voice) : '') + (T.done ? ' · all written ' + secs(T.done) : '') : ''; }
   function ui() { $('stop').hidden = !(now || queue.length || asking); }
 
   /* ── one sentence ── */
@@ -90,7 +90,7 @@
       var rd = r.body.getReader(), dec = new TextDecoder(), buf = '';
       function got(o) {
         if (my !== turn) return;
-        if (o.type === 'beat') { if (T.beat == null) T.beat = performance.now() - T.t0; queue.push({ beat: o.beat, voice: voiceOf(o.i) }); next(); }
+        if (o.type === 'beat') { if (T.beat == null) { T.beat = performance.now() - T.t0; T.model = o.model; } queue.push({ beat: o.beat, voice: voiceOf(o.i) }); next(); }
         else if (o.type === 'done') { T.done = performance.now() - T.t0; }
         else if (o.type === 'error') fail(o.code);
         else if (window.console) console.warn('free class', JSON.stringify(o));
