@@ -20,6 +20,7 @@
   </section>
   <div class="fc-info">
     <label>مغز: <select id="model" dir="ltr">{% for m in cfg.models %}<option{% if m == cfg.model %} selected{% endif %}>{{ m }}</option>{% endfor %}</select></label>
+    <label><input type="checkbox" id="snd" checked> صدای قلم</label>
     <span id="mode"></span>
     <span id="times" dir="ltr"></span>
   </div>
@@ -27,7 +28,7 @@
 </main>
 <script>window.FREE = {{ cfg|tojson }};</script>
 <script src="/static/ui.js"></script>
-<script src="/static/board_core.js"></script><script src="/static/board_math.js"></script><script src="/static/board_art.js"></script><script src="/static/board_model.js"></script><script src="/static/board.js"></script>
+<script src="/static/board_core.js"></script><script src="/static/board_math.js"></script><script src="/static/board_art.js"></script><script src="/static/board_model.js"></script><script src="/static/board.js"></script><script src="/static/board_sound.js"></script>
 <script src="/static/free_class.js"></script>
 </body>
 </html>

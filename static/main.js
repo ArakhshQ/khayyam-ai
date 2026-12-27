@@ -38,9 +38,9 @@
      In a right-to-left Dari line, maths, chemistry and English terms are reordered by the browser: «(5x + 6) - (2x + 1)» showed
      as «(6 + 5x) - (1 + 2x)», «-3» as «3-», «5x - 2x = 3x» backwards. MathDir finds those runs and keeps each one left to right
      (a <span dir="ltr"> chip on the page; separate left-to-right pieces on the board's canvas). */
-  var MD_CH = /[A-Za-z0-9۰-۹٠-٩+\-−×÷*\/=<>≤≥≠≈^√±%°·.,()\[\]{}|!'_:⁰-₟²³¹←-⇿Ͱ-Ͽ∞′″ ]/;
-  var MD_STRONG = /[A-Za-z0-9+\-−×÷*\/=<>≤≥≠≈^√±⁰-₟²³¹←-⇿Ͱ-Ͽ∞]/;
-  var MD_FORMULA = /[0-9۰-۹+\-−×÷*\/=<>≤≥≠≈^√±⁰-₟²³¹←-⇿Ͱ-Ͽ∞]/;
+  var MD_CH = /[½¼¾⅓⅔A-Za-z0-9۰-۹٠-٩+\-−×÷*\/=<>≤≥≠≈^√±%°·.,()\[\]{}|!'_:⁰-₟²³¹←-⇿Ͱ-Ͽ∞′″ ]/;
+  var MD_STRONG = /[½¼¾⅓⅔A-Za-z0-9+\-−×÷*\/=<>≤≥≠≈^√±⁰-₟²³¹←-⇿Ͱ-Ͽ∞]/;
+  var MD_FORMULA = /[½¼¾⅓⅔0-9۰-۹+\-−×÷*\/=<>≤≥≠≈^√±⁰-₟²³¹←-⇿Ͱ-Ͽ∞]/;
   function mdRuns(s) {
     s = String(s == null ? '' : s);
     var out = [], i = 0, n = s.length, buf = '';
@@ -58,6 +58,35 @@
       i = j;
     }
     if (buf) out.push({ t: buf, math: false });
+    return mdJoin(out);
+  }
+  /* A formula with a gap or a Dari word in it is still ONE formula: «c = ؟», «۳ + ؟ = ۷», «F = کتله × a», «v = فاصله / زمان».
+     The invisible left-to-right marks around a Dari word keep the signs beside it in their place. */
+  var MD_OPS = '=+\\-−×÷*\\/<>≤≥≠≈→', MD_END = new RegExp('[' + MD_OPS + ']\\s*$'), MD_START = new RegExp('^\\s*[' + MD_OPS + ']');
+  function mdJoin(rs) {
+    var out = [];
+    for (var i = 0; i < rs.length; i++) {
+      var r = rs[i], L = out[out.length - 1], m;
+      if (L && L.math && !r.math && MD_END.test(L.t)) {
+        m = r.t.match(/^\s*[؟?…]+/) || (/[A-Za-z]/.test(L.t) && r.t.match(/^\s*[ء-غف-ي٠-٩پچژکگی‌]+/));
+        if (m) {
+          L.t += /[؟?…]/.test(m[0]) ? m[0] : m[0].replace(/\S+/, '\u200e$&\u200e'); L.formula = true;
+          var rest = r.t.slice(m[0].length), nx = rs[i + 1];
+          if (!rest.trim() && nx && nx.math && MD_START.test(nx.t)) { L.t += rest + nx.t; i++; }
+          else if (rest) out.push({ t: rest, math: false });
+          // the joined formula may end with a sign again: look at what follows it
+          continue;
+        }
+      }
+      if (L && !L.math && r.math && MD_START.test(r.t) && (m = L.t.match(/(^|\s)([؟?…]\s*)$/))) {
+        L.t = L.t.slice(0, L.t.length - m[2].length); if (!L.t) out.pop();
+        out.push({ t: m[2] + r.t, math: true, formula: true }); continue;
+      }
+      out.push({ t: r.t, math: r.math, formula: r.formula });
+      if (r.formula === undefined) delete out[out.length - 1].formula;
+    }
+    // «؟» counts as a right-to-left letter for the browser and would turn round what follows it: keep it in its place too
+    out.forEach(function (o) { if (o.math) o.t = o.t.replace(/؟/g, '\u200e؟\u200e'); });
     return out;
   }
   window.MathDir = {

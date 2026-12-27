@@ -691,7 +691,7 @@
     this.playing = true; this.last = 0; this.emit('state');
     if (!this.raf) this.raf = requestAnimationFrame(this._tick);
   };
-  P.pause = function () { this.playing = false; this.emit('state'); };
+  P.pause = function () { this.playing = false; if (this.sound) this.sound.quiet(); this.emit('state'); };
   P.toggle = function () { if (this.playing) this.pause(); else this.play(); };
   P.setSpeed = function (v) { this.speed = KB.clamp(+v || 1, .5, 2); };
   P.next = function () { if (this.model && this.sceneIdx < this.model.scenes.length - 1) this.gotoScene(this.sceneIdx + 1, this.playing); };
@@ -821,10 +821,11 @@
         }
       }
       this.pen = pen;
+      if (this.sound) this.sound.frame(pen, sc.acts.some(function (a, n) { return a.type === 'erase' && self.run[n].state === 1; }), dt);
       if (this.st >= sc.dur && !this.sceneEnded) {
         // make sure nothing is left half drawn
         for (var j = 0; j < sc.acts.length; j++) { var rr = this.run[j]; if (rr.state === 0) this.beginAct(sc.acts[j], rr); if (rr.state === 1) { if (sc.acts[j].type === 'draw') this.finishEl(rr.entry); else if (sc.acts[j].type === 'erase') this.finishErase(sc.acts[j], rr); rr.state = 2; } }
-        this.sceneEnded = true; this.pen = null;
+        this.sceneEnded = true; this.pen = null; if (this.sound) this.sound.quiet();
         this.emit('sceneEnd', this.sceneIdx);
         var lsc = this.lesson && this.lesson.scenes ? this.lesson.scenes[this.sceneIdx] : null;
         if (lsc && lsc.ask && !this.askDone[this.sceneIdx]) {          // the teacher asked a question: wait for the student

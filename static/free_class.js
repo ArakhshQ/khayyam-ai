@@ -4,6 +4,7 @@
   'use strict';
   var F = window.FREE, $ = function (id) { return document.getElementById(id); };
   var board = null, queue = [], turn = 0, now = null, asking = false, ctl = null, started = false, T = {};
+  var pen = window.KB.Sound ? new window.KB.Sound('marker') : null;
   var audio = new Audio(), devVoice = null, synth = window.speechSynthesis;
   var SILENCE = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
   var MSG = { limit: 'سهمیهٔ رایگان فعلاً تمام شده است. کمی بعد دوباره بپرسید.', key: 'کلید گوگل قبول نشد. کلید را در فایل ‎.env ببینید.',
@@ -72,12 +73,13 @@
   /* ── a question ── */
   function begin() {
     if (started) return started;
-    board = window.__board = new KB.Board($('board')); board.live = true; board.holdAtEnd = true;
+    board = window.__board = new KB.Board($('board')); board.live = true; board.holdAtEnd = true; board.sound = pen;
     board.on('sceneEnd', function (k) { if (now && now.at === k) { now.drawn = true; finish(now); } });
     return (started = board.load({ v: 1, title: '', scenes: [] }));
   }
   function ask(q) {
     q = q.trim(); if (!q) return;
+    if (pen) pen.start();
     try { audio.onended = audio.onerror = null; audio.src = SILENCE; var p = audio.play(); if (p && p.catch) p.catch(function () {}); } catch (e) {}      // inside the tap: phones allow sound only then
     if (board) hush(); else turn++;
     var my = turn, c = ctl = new AbortController(); asking = true; T = { t0: performance.now() }; times(); cap('استاد فکر می‌کند…'); ui();
@@ -108,6 +110,7 @@
     }).catch(function (e) { if (e.name !== 'AbortError') { if (window.console) console.warn('free class', e); fail(''); } });
   }
   $('form').onsubmit = function (e) { e.preventDefault(); var v = $('q').value; $('q').value = ''; ask(v); };
+  $('snd').onchange = function () { if (pen) pen.on = this.checked; };
   $('stop').onclick = function () { hush(); };
 
   /* ── speaking (the browser's own recognition, free) ── */
