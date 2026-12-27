@@ -17,7 +17,7 @@ from flask import Flask, jsonify, redirect, render_template, request, session
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
 from flask_sqlalchemy import SQLAlchemy
-from flask_wtf.csrf import CSRFProtect
+from flask_wtf.csrf import CSRFError, CSRFProtect
 
 import free_class
 
@@ -75,6 +75,14 @@ def door():
     elif session.get('sid'):
         return redirect('/free')
     return render_template('free_door.html', closed=len(want) < 8, bad=bad)
+
+
+@app.errorhandler(CSRFError)
+def old_page(e):
+    """The page is older than the last restart, or the browser keeps no cookies: a fresh code page, never the raw error. Nothing is let through."""
+    if request.path.startswith('/api/'):
+        return (jsonify(error='csrf'), 400) if session.get('sid') else (jsonify(error='code'), 401)
+    return render_template('free_door.html', closed=len((os.getenv('FREE_SITE_CODE') or '').strip()) < 8, bad=False, old=True), 400
 
 
 @app.route('/healthz')

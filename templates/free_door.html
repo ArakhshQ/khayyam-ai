@@ -12,6 +12,7 @@
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <label for="code">کود ورود</label>
     <input id="code" name="code" type="password" autocomplete="off" required autofocus>
+    {% if old %}<p role="alert" class="fc-bad">صفحه کهنه شده بود. لطفاً کود را یک بار دیگر بنویسید. اگر باز هم همین را دیدید، لینک را در خود کروم یا سافاری باز کنید.</p>{% endif %}
     {% if bad %}<p role="alert" class="fc-bad">کود درست نیست.</p>{% endif %}
     <button type="submit" class="btn btn-gold">داخل شدن</button>
   </form>{% endif %}

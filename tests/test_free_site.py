@@ -13,6 +13,8 @@ os.environ['FREE_SITE_CODE']='khayyam-test'
 chk('a wrong code stays outside',enter('x').status_code==200 and c.get('/free').status_code==302 and enter('کود').status_code==200)
 r=c.post('/api/free/ask',json={'q':'x'}); chk('no entry to the teacher without the code',r.status_code in (400,401),r.status_code)
 chk('right code opens the class',enter('khayyam-test').location=='/free')
+d=S.app.test_client(); r=d.post('/',data={'code':'khayyam-test','csrf_token':'old'}); chk('an old page: a fresh code page, and nobody gets in',r.status_code==400 and 'name="code"' in r.text and 'session token' not in r.text and d.get('/free').status_code==302,r.text[:200])
+chk('the fresh page works at once',d.post('/',data={'code':'khayyam-test','csrf_token':tok(r.text)}).location=='/free')
 p=c.get('/free'); chk('page has no links to the real site',p.status_code==200 and '/pricing' not in p.text and 'free_class.js' in p.text)
 k=json.loads(re.search(r'window\.FREE = (\{.*?\});',p.text).group(1))['cls']
 chk('without the page token: refused',c.post('/api/free/ask',json={'cls':k,'q':'x'}).status_code==400)
