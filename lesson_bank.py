@@ -416,7 +416,7 @@ def finish(b, pre):
     for p in parts[:-1]:
         n += len(p)
         cues.append(n)
-    for op, c in zip(b['do'], cues):
+    for op, c in zip([o for o in b['do'] if 'cue' not in o], cues):
         op['cue'] = c
     for op in b['do']:
         for k in ('id', 'of', 'a', 'b', 'near'):

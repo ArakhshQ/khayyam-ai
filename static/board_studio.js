@@ -113,12 +113,15 @@
     if (c.to === 'all') {
       var a = 1e9, b = 1e9, a2 = -1e9, b2 = -1e9; for (var k = this.base; k <= this.cell; k++) { var s = this.spotOf(k); a = Math.min(a, s[0]); b = Math.min(b, s[1]); a2 = Math.max(a2, s[0] + this.pw); b2 = Math.max(b2, s[1] + this.ph); }
       z = Math.min(1, this.vw / (a2 - a), this.vh / (b2 - b)) * .97; x = (a + a2) / 2; y = (b + b2) / 2;
+    } else if (c.to === 'near') {                                       // a step closer to one thing
+      z = Math.min(1.45, W * .8 / Math.max(1, c.box[2])); x = q[0] + (c.box[0] + c.box[2] / 2) / W * this.pw; y = q[1] + KB.clamp((c.box[1] + c.box[3] / 2) / H * this.ph, this.vh / 2 / z, this.ph - this.vh / 2 / z);
     } else if (this.pw > this.vw + 4 && c.x != null) x = q[0] + KB.clamp(c.x / W * this.pw, this.vw / 2, this.pw - this.vw / 2);
     this.worldEl.style.transform = 'translate(' + (this.vw / 2 - x * z) + 'px,' + (this.vh / 2 - y * z) + 'px) scale(' + z + ')';
   };
   P.home = function () { if (this.cam.to !== 'page') { this.cam = { to: 'page', x: 700 }; this.ringList = []; this.rings(); this.shoot(); } };
   // on a narrow screen the camera goes where the pen goes
   P.beginAct = function (a, r) {
+    if (a.type === 'zoom') { r.state = 1; this.cam = { to: 'near', box: a.box }; this.shoot(); return; }
     if (a.type === 'look') { r.state = 1; if (a.to === 'all') this.base = 0; this.cam = { to: 'all' }; this.shoot(); if (a.to === 'spot') { (this.ringList = this.ringList || []).push([this.base + a.page - 1, a.color]); this.rings(true); } return; }
     beginAct.call(this, a, r);
     var b = a.el ? a.el.bbox : a.anim ? a.anim.bbox : a.box;

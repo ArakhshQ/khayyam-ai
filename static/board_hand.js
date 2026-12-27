@@ -118,8 +118,8 @@
   function strokesOf(it) {
     if (it._h) return it._h; var S = [], seed = KB.hash((it.lines ? it.lines[0].s : 'm') + Math.round(it.size) + Math.round(it.lines ? it.lines[0].y : it.x)), w = Math.max(2.3, it.size * (it.weight >= 800 ? .082 : .064));
     if (it.mode === 'text') it.lines.forEach(function (l, i) { if (l.s) ink(l.s, l.rtl, l.x, l.y + it.lh * .66, it.size, seed + i * 7, S); });
-    else it.lay.ops.forEach(function (o, i) { if (o.k === 't') ink(o.s, false, it.x + o.x, it.y + o.y, o.size, seed + i * 7, S); else { var q = o.pts.map(function (p) { return [it.x + p[0], it.y + p[1]]; }); q.rule = true; q.size = it.size; S.push(q); } });
-    if (it.rot && it.rot[0]) { var rc = Math.cos(it.rot[0]), rs = Math.sin(it.rot[0]), rx = it.rot[1], ry = it.rot[2]; S = S.map(function (p) { var o = p.map(function (q) { return [rx + (q[0] - rx) * rc - (q[1] - ry) * rs, ry + (q[0] - rx) * rs + (q[1] - ry) * rc]; }); o.rtl = p.rtl; o.size = p.size; o.rule = p.rule; return o; }); }
+    else it.lay.ops.forEach(function (o, i) { if (o.k === 't') { var s0 = S.length; ink(o.s, false, it.x + o.x, it.y + o.y, o.size, seed + i * 7, S); if (it.tint && it.tint[o.s]) for (; s0 < S.length; s0++) S[s0].col = it.tint[o.s]; } else { var q = o.pts.map(function (p) { return [it.x + p[0], it.y + p[1]]; }); q.rule = true; q.size = it.size; S.push(q); } });
+    if (it.rot && it.rot[0]) { var rc = Math.cos(it.rot[0]), rs = Math.sin(it.rot[0]), rx = it.rot[1], ry = it.rot[2]; S = S.map(function (p) { var o = p.map(function (q) { return [rx + (q[0] - rx) * rc - (q[1] - ry) * rs, ry + (q[0] - rx) * rs + (q[1] - ry) * rc]; }); o.rtl = p.rtl; o.size = p.size; o.rule = p.rule; o.col = p.col; return o; }); }
     var at = 0, last = null, H = [];
     S.forEach(function (p) { if (last) at += Math.min(it.size * .5, Math.hypot(p[0][0] - last[0], p[0][1] - last[1]) * .35); var from = at; for (var i = 1; i < p.length; i++) at += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); H.push({ p: p, from: from, to: at }); last = p[p.length - 1]; });
     return (it._h = { s: H, len: at || 1, w: w });
@@ -150,7 +150,7 @@
     while (st.h.i < h.s.length) {
       var q = h.s[st.h.i]; if (q.from > L && p < 1) { var a = st.h.i ? h.s[st.h.i - 1].p : q.p, u = a[a.length - 1], v = q.p[0], f0 = st.h.i ? h.s[st.h.i - 1].to : 0, f = KB.clamp((L - f0) / Math.max(.01, q.from - f0), 0, 1); pen = [u[0] + (v[0] - u[0]) * f, u[1] + (v[1] - u[1]) * f]; pen.up = Math.sin(f * Math.PI) * .7; break; }
       var pl = q.b || (q.b = brush(q, it.weight >= 800)), to = p >= 1 ? pl.len : Math.min(pl.len, L - q.from), end = Math.min(pl.pts.length - 1, Math.floor(to / pl.step + 1e-6));
-      for (var i = Math.max(1, st.h.d); i <= end; i++) { ctx.lineWidth = pl.w[i]; ctx.beginPath(); ctx.moveTo(pl.pts[i - 1][0], pl.pts[i - 1][1]); ctx.lineTo(pl.pts[i][0], pl.pts[i][1]); ctx.stroke(); }
+      for (var i = Math.max(1, st.h.d); i <= end; i++) { ctx.strokeStyle = q.p.col || it.color; ctx.lineWidth = pl.w[i]; ctx.beginPath(); ctx.moveTo(pl.pts[i - 1][0], pl.pts[i - 1][1]); ctx.lineTo(pl.pts[i][0], pl.pts[i][1]); ctx.stroke(); }
       st.h.d = Math.max(1, end + 1); pen = pl.pts[Math.max(0, end)];
       if (to < pl.len) break; st.h.i++; st.h.d = 0;
     }

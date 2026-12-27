@@ -77,7 +77,7 @@
     var auto = 0;
     var model = { W: W, H: P.H, profile: P, scenes: [], ids: ids, warnings: warnings, digits: digits, title: str(lesson.title, 120) };
 
-    function newId(a, pre) { var id = str(a.id, 24).replace(/[^\w-]/g, ''); if (!id || ids[id]) id = pre + (++auto); return id; }
+    function newId(a, pre) { var id = str(a.id, 24).replace(/[^\w-]/g, ''); if (!id || ids[id]) do { id = pre + '_' + (++auto); } while (ids[id]); return id; }   // '_': never a name that a lesson gives itself
     function fa(s) { return digits === 'fa' ? KB.faDigits(s) : s; }
 
     function resolveBox(a, defZone) {
@@ -402,6 +402,7 @@
     /* ----- marks on existing things ----- */
     var gone = [];
     function targetBox(a) {
+      if (typeof a.target === 'string' && a.target.indexOf('~') > 0 && KB.partBox) return KB.partBox(HELP, a.target);      // one sign of a formula, one word of a line
       if (typeof a.target === 'string' && ids[a.target] && ids[a.target].bbox) {
         if (!alive[a.target]) { gone.push(a.target); return null; }
         var tg = ids[a.target];
@@ -431,7 +432,7 @@
         var hp = 3, hy = y - hp, hh = h + 2 * hp, hx = x - hp, hw = w + 2 * hp, hk = 0;
         for (var ly = hy + 6; ly < hy + hh - 2; ly += 9, hk++) strokesOf(el, [KB.line(hx + 2, ly, hx + hw - 2, ly + (hk % 2 ? 1.5 : -1.5), sd + hk, .6)], { color: KB.color(a.color || 'yellow'), w: 7, speed: 900 });
       }
-      else if (style === 'tick') { var tx = x + w + 60 > W * .985 ? x - 62 : x + w + 14; strokesOf(el, [KB.wobble([[tx, y + h * .5], [tx + 14, y + h * .5 + 16], [tx + 40, y + h * .5 - 18]], sd, .5, 4)], { color: KB.color('green'), w: 5 }); }
+      else if (style === 'tick') { var sx = HELP.space && HELP.space.split && HELP.space.split.x, tx = x + w + 60 > W * .985 || (sx && sx > x + w - 6 && sx < x + w + 62) ? x - 62 : x + w + 14; strokesOf(el, [KB.wobble([[tx, y + h * .5], [tx + 14, y + h * .5 + 16], [tx + 40, y + h * .5 - 18]], sd, .5, 4)], { color: KB.color('green'), w: 5 }); }
       else if (style === 'cross') strokesOf(el, [KB.line(x + w + 14, y + h * .5 - 14, x + w + 42, y + h * .5 + 14, sd), KB.line(x + w + 42, y + h * .5 - 14, x + w + 14, y + h * .5 + 14, sd + 1)], { color: KB.color('pink'), w: 5 });
       else if (style === 'label' && a.label && ids[a.target] && ids[a.target].img) {
         // a textbook label: a dot on the part, a line out to the side of the picture, the name on a white tag there

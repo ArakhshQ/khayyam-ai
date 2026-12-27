@@ -32,6 +32,10 @@ def F(id, of, side, t=None, en=None, color='red', len=74, **kw): return dict(op=
 def G(x=520, to=960, y=252): return dict(op='ground', id='ground%d' % y, x=x, to=to, y=y)
 def Tie(a, b, t=None, color='orange', **kw): return dict(op='tie', a=a, b=b, t=t, color=color, **kw)
 def Wig(of, color='orange', **kw): return dict(op='wiggle', of=of, color=color, **kw)
+def Cross(of): return dict(op='cross', of=of)
+def Frame(of, color='green'): return dict(op='frame', of=of, color=color)
+def Zoom(of): return dict(op='zoom', of=of)
+def Hover(of, **kw): return dict(op='hover', of=of, **kw)
 def Split(**kw): return dict(op='split', **kw)
 def C(target, color='orange'): return dict(op='mark', target=target, style='circle', color=color)
 def Tick(target): return dict(op='mark', target=target, style='tick')
@@ -48,16 +52,18 @@ L = {}
 # ───────── the first law ─────────
 L['l1'] = [
     head('قانون اول نیوتن', "Newton's First Law"),
-    B('بیایید از یک چیز ساده شروع کنیم: یک |توپ که روی |زمین آرام ایستاده.', P('ball', 'ball', 860, 250, 52), G()),
-    B('اگر هیچ کس به آن دست نزند، |همان‌جا می‌ماند، درست است؟', T('کسی نزند؟ همان‌جا می‌ماند', 's1', by='ball', side='up', color='blue')),
+    B('بگذارید از یک چیز بسیار ساده شروع کنم. فکر کنید یک |توپ داریم، روی |زمین، و هیچ کس به آن دست نمی‌زند.', P('ball', 'ball', 860, 250, 52), G()),
+    B('چه می‌شود؟ خوب، هیچ! |همان‌جا می‌ماند. تا اینجا آسان است.', T('کسی نزند؟ همان‌جا می‌ماند', 's1', by='ball', side='up', color='blue')),
     B('حالا |یک لگد می‌زنیمش، و توپ می‌رود.', Wipe('ball'), S('roll', 'ball', 850, 560, 250, 52, spin=-2)),
-    B('حالا خوب فکر کنید: اگر |هیچ چیزی جلوش را نگیرد، نه زمین و نه هوا، چه می‌شود؟', T('هیچ چیز جلوش را نگیرد؟', 'q0', to='roll', side='up', color='pink')),
-    B('همین‌طور |راست می‌رود، با همان سرعت، و هیچ وقت خودش ایستاد نمی‌شود.', T('راست و با سرعت ثابت می‌رود', 's2', color='blue', en='constant velocity')),
-    B('پس توپ خودش حالت خود را |تغییر نمی‌دهد. تغییر فقط از یک |قوهٔ خالص می‌آید.', Split(), T('تغییر حالت ← قوهٔ خالص', 's3', color='yellow', size=27, en='net force')),
-    B('وقتی می‌گوییم |قوهٔ خالص، یعنی قوه‌ای که در آخر باقی می‌ماند، وقتی همه را با هم حساب کنیم.', T('همه را حساب کن، هر چه ماند', to='s3', side='down', color='green')),
-    B('یک مثال که هر روز می‌بینید: |بس ناگهان برک می‌کند، و شما |به پیش می‌افتید.', P('bus', 'bus', 40, 440, 150), F('go', 'bus', 'right', 'شما به پیش', color='green', len=70)),
-    B('چرا؟ چون بدن شما هم مثل آن |توپ است: می‌خواست به راه خود برود.', Tie('go', 'roll', 'مثل همین توپ')),
-    B('پس قانون اول همین است: تا |قوهٔ خالص نباشد، هیچ چیز حالت خود را تغییر نمی‌دهد.', Wig('s3')),
+    B('و سؤال اصلی این است: اگر |هیچ چیزی جلوش را نگیرد، نه زمین، نه هوا، هیچ چیز، این توپ چه می‌کند؟', T('هیچ چیز جلوش را نگیرد؟', 'q0', to='roll', side='up', color='pink', wavy=True)),
+    B('یک لحظه خودتان فکر کنید. شاید بگویید آهسته آهسته |ایستاد می‌شود.', T('خودش ایستاد می‌شود؟', 'g1', color='white')),
+    B('هزاران سال، همه همین‌طور فکر می‌کردند! اما |غلط است. چون چیزی نیست که ایستادش کند.', Cross('g1')),
+    B('پس |راست می‌رود، با همان سرعت، برای همیشه.', T('راست می‌رود، با سرعت ثابت', 's2', color='blue', en='constant velocity')),
+    B('پس اگر حالت یک چیز تغییر کند، حتماً |یک قوهٔ خالص آنجا بوده.', Split(), T('تغییر حالت ← قوهٔ خالص', 's3', color='yellow', size=27, en='net force')),
+    B('وقتی می‌گویم |قوهٔ خالص، منظورم این است: همهٔ قوه‌ها را یکجا حساب کن، هر چه در آخر ماند.', T('همه را حساب کن، هر چه ماند', to='s3', side='down', color='green')),
+    B('حالا ببینیم این در زندگی ما جور می‌آید یا نه. در |بس نشسته اید، ناگهان برک می‌گیرد، و شما |به پیش می‌افتید.', P('bus', 'bus', 40, 440, 150), F('go', 'bus', 'right', 'شما به پیش', color='green', len=70)),
+    B('کی شما را تیله کرد؟ هیچ کس! بدن شما درست |مثل همین توپ است: می‌خواست به راه خود برود.', Tie('go', 'roll', 'مثل همین توپ')),
+    B('پس تمام قانون اول همین یک خط است: |بدون قوهٔ خالص، هیچ چیز تغییر نمی‌کند.', Wig('s3')),
 ]
 L['l1_easy'] = [
     head('قانون اول، ساده', 'First Law'),
@@ -141,23 +147,25 @@ L['mass_inertia'] = [
 # ───────── the second law ─────────
 L['l2'] = [
     head('قانون دوم نیوتن', "Newton's Second Law"),
-    B('قانون اول گفت بدون قوه، تغییر نیست. حالا بیایید ببینیم با قوه چه می‌شود. یک |جعبه روی |زمین، و |کسی که تیله می‌کند.', P('box', 'crate', 700, 250, 84), G(), P('g', 'push_girl', 580, 250, 86)),
-    B('این تیله کردن را |قوه می‌گوییم.', F('f', 'box', 'right', 'قوه', 'Force', len=90)),
-    B('جعبه تیزتر و تیزتر می‌شود. به این تیزتر شدن |شتاب می‌گوییم.', F('ac', 'box', 'up', 'شتاب', 'acceleration', 'green', 44)),
-    B('حالا فکر کنید: اگر |زور را زیاد کنیم؟ شتاب هم زیاد می‌شود.', T('قوه زیاد ← شتاب زیاد', 's1', color='red')),
-    B('و اگر |جعبه پر از سنگ باشد؟ با همان زور، شتاب کم می‌شود.', T('کتله زیاد ← شتاب کم', 's2', color='blue', en='mass')),
-    B('نیوتن |هر دو را در یک |خط نوشت: قوه مساوی است به کتله ضرب شتاب.', Split(), E('F = m \\times a', 'eq', size=46, color='yellow'), Wig('eq')),
-    B('این |اف همان قوه است، |ام کتله است، و ای شتاب.', T('همان تیله کردن', to='eq', side='left', color='red', size=20), T('m کتله، a شتاب', by='eq', side='down', color='blue', size=20)),
-    B('بیایید با عدد ببینیم. کتله |دو کیلوگرام، و شتاب پنج.', E('m = 2 \\ \\text{kg} \\ , \\ a = 5', 'e1', size=26)),
-    B('پس قوه، |دو ضرب پنج، ده نیوتن می‌شود.', E('F = 2 \\times 5 = 10 \\ \\text{N}', 'e2', size=30, color='green')),
-    B('یعنی |همان تیله کردنِ اول، حالا یک عدد شد. اگر جایی سخت بود، همان‌جا مرا ایستاد کنید.', Tie('e2', 'f', 'همین قوه')),
+    B('قانون اول گفت بدون قوه، سرعت تغییر نمی‌کند. خوب، حالا اگر قوه باشد چه؟ بگذارید یک |جعبه بکشم، این هم |زمین، و این |شما که تیله‌اش می‌کنید.', P('box', 'crate', 700, 226, 80), G(y=228), P('g', 'push_girl', 584, 226, 82)),
+    B('این تیله کردن، |قوه است.', F('f', 'box', 'right', 'قوه', 'Force', len=84)),
+    B('حالا قوه به جعبه چه می‌دهد؟ شاید بگویید |سرعت می‌دهد. یا شاید |شتاب می‌دهد، یعنی سرعتش را تغییر می‌دهد.', T('۱. قوه ← سرعت؟', 'g1', x=940, y=262), T('۲. قوه ← شتاب؟', 'g2', x=940, y=306, en='acceleration')),
+    B('یک لحظه خودتان فکر کنید. کدامش با دنیای دور و بر ما جور می‌آید؟'),
+    B('بیایید امتحانش کنیم. یک |لاری تیز می‌آید، و شما با تمام زور |پس تیله‌اش می‌کنید.', P('truck', 'truck', 600, 480, 170), F('tf', 'truck', 'right', 'زور شما', color='red', len=60, into=True)),
+    B('اگر اولی درست می‌بود، لاری در همان لحظه |عقب می‌رفت! این که هیچ وقت نمی‌شود. پس این یکی |نه.', T('فوراً عقب برود؟ نه!', to='truck', side='up', color='pink'), Cross('g1')),
+    B('دومی می‌گوید لاری فقط |کمی آهسته‌تر می‌شود. بلی، همین درست است! پس قوه، شتاب می‌دهد.', Frame('g2')),
+    B('خوب، چقدر شتاب؟ دو چیز مهم است. |قوه هر چه زیاد شود، شتاب زیاد می‌شود. و |کتله هر چه زیاد شود، شتاب کم.', Split(), T('قوه زیاد ← شتاب زیاد', 's1', color='red'), T('کتله زیاد ← شتاب کم', 's2', color='blue', en='mass')),
+    B('و نیوتن هر دو را |در یک خط نوشت. شاید مشهورترین فورمول تمام فزیک!', E('F = m \\times a', 'eq', size=46, color='white'), Wig('eq')),
+    B('این |اف، همان تیله کردن شما است. |این ام کتلهٔ جعبه، و |این ای، شتاب.', Hover('eq~F'), Hover('eq~m'), Hover('eq~a'), Tie('eq~F', 'f~قوه', 'همین', color='red', wavy=True)),
+    B('بگذارید یک عدد هم بگذاریم. کتله دو کیلوگرام، شتاب پنج. پس |دو ضرب پنج، ده نیوتن.', E('F = 2 \\times 5 = 10 \\ \\text{N}', 'e2', size=30, color='white')),
+    B('معنایش چیست؟ یعنی با ده نیوتن زور، این جعبه |هر ثانیه پنج متر بر ثانیه تیزتر می‌شود. اگر جایی سخت بود، همان‌جا مرا ایستاد کنید.', T('هر ثانیه ۵ تا تیزتر', to='e2', side='down', color='green')),
 ]
 L['l2_easy'] = [
     head('قانون دوم، ساده', 'Second Law'),
     B('یک |کراچی خالی را فکر کنید. تیله می‌کنید و |زود تیز می‌شود.', P('c1', 'cart', 800, 200, 110), F('a1', 'c1', 'left', 'زود تیز می‌شود', color='green', len=170), G(560, 960, 202)),
     B('حالا |همان کراچی، اما پر از سنگ. با همان زور، |آهسته آهسته تیز می‌شود.', P('c2', 'cart', 800, 400, 110), F('a2', 'c2', 'left', 'آهسته', color='green', len=60), P('r', 'rock', 825, 352, 62), G(560, 960, 402)),
     B('زور شما |یکی بود. فقط بار فرق داشت.', T('زور یکی، بار فرق دارد', 's1', part='left', x=430, y=110)),
-    B('پس تیز شدن یعنی |زور تقسیم بار. همین قانون دوم است!', E('a = \\frac{F}{m}', 'eq', size=42, color='yellow', part='left'), T('زور', to='eq', side='up', color='red'), T('بار', to='eq', side='down', color='blue')),
+    B('پس تیز شدن یعنی |زور تقسیم بار. همین قانون دوم است!', E('a = \\frac{F}{m}', 'eq', size=42, color='white', part='left'), T('زور', to='eq', side='up', color='red'), T('بار', to='eq', side='down', color='blue')),
 ]
 L['l2_mass'] = [
     head('کتله و شتاب', 'Mass & acceleration'),
@@ -166,7 +174,7 @@ L['l2_mass'] = [
     B('حالا |دو |جعبه می‌گذاریم، |با همان قوه.', P('b2', 'crate', 860, 370, 66), P('b3', 'crate', 860, 305, 66), F('f2', 'b2', 'left', 'F', len=60)),
     B('فکر می‌کنید شتاب چه می‌شود؟ |نصف!', dict(op='arr', id='a2', x1=770, y1=340, x2=670, y2=340, color='green', t='نصف')),
     B('چرا؟ چون همان قوه باید |دو برابر بار را تیز بسازد.', T('همان زور، دو برابر بار', 's1', color='pink')),
-    B('در رابطه هم می‌بینید: |کتله زیر خط است. زیر خط زیاد شود، جواب کم می‌شود.', Split(), E('a = \\frac{F}{m}', 'eq', size=42, color='yellow'), T('زیاد شد؟ جواب کم می‌شود', to='eq', side='down', color='blue')),
+    B('در رابطه هم می‌بینید: |کتله زیر خط است. زیر خط زیاد شود، جواب کم می‌شود.', Split(), E('a = \\frac{F}{m}', 'eq', size=42, color='white'), T('زیاد شد؟ جواب کم می‌شود', to='eq', side='down', color='blue')),
 ]
 L['l2_force'] = [
     head('قوه و شتاب', 'Force & acceleration'),
@@ -183,7 +191,7 @@ L['l2_fall'] = [
     B('عجیب است، اما |هر دو با هم می‌رسند!', T('با هم رسیدند!', 's0', part='right', x=940, y=385, color='green', size=27)),
     B('درست است که زمین، سنگ را |با قوهٔ زیادتر کش می‌کند.', Split(), T('سنگ: قوهٔ زیاد', 's1', color='red')),
     B('اما سنگ |کتلهٔ زیاد هم دارد، پس تیز ساختنش سخت‌تر است.', T('ولی کتله هم زیاد', 's2', color='blue')),
-    B('این دو |یکدیگر را برابر می‌کنند. کتله از بالا و پایین می‌رود، و |شتاب همه یکی می‌ماند.', E('a = \\frac{mg}{m} = g', 'eq', size=38, color='yellow'), T('برای همه یکی', to='eq', side='left', color='green')),
+    B('این دو |یکدیگر را برابر می‌کنند. کتله از بالا و پایین می‌رود، و |شتاب همه یکی می‌ماند.', E('a = \\frac{mg}{m} = g', 'eq', size=38, color='white'), T('برای همه یکی', to='eq', side='left', color='green')),
     B('پس پَر چرا آهسته می‌افتد؟ چون |هوا جلوش را می‌گیرد. |در خلا او هم با سنگ می‌رسد.', P('fe', 'feather', None, w=60, part='left'), T('هوا جلوش را می‌گیرد', by='fe', color='pink', en='air')),
 ]
 L['mass_weight'] = [
@@ -194,7 +202,7 @@ L['mass_weight'] = [
     B('حالا |او را به |مهتاب می‌بریم.', P('p2', 'girl', 600, 290, 62), T('در مهتاب', 't2', by='p2', side='up', color='white'), F('w2', 'p2', 'down', color='red', len=22, gap=20)),
     B('مادهٔ بدنش همان است. اما مهتاب ضعیف کش می‌کند، پس |وزنش یک‌ششم می‌شود.',
       Table('tb', 460, 100, [120, 140, 140], [['', 'زمین', 'مهتاب'], ['کتله', '۶۰ kg', '۶۰ kg'], ['وزن', '۵۸۸ N', '۹۷ N']], colors=['orange', 'white', 'blue'])),
-    B('و حساب وزن بسیار آسان است: |کتله ضرب شتاب جاذبه.', E('W = m \\times g', 'eq', size=38, color='yellow', part='left')),
+    B('و حساب وزن بسیار آسان است: |کتله ضرب شتاب جاذبه.', E('W = m \\times g', 'eq', size=38, color='white', part='left')),
     B('روی زمین یعنی |شصت ضرب نه اعشاریه هشت.', E('60 \\times 9.8 = 588 \\ \\text{N}', None, size=27, color='green', part='left')),
 ]
 L['newton_unit'] = [
@@ -211,7 +219,7 @@ L['accel'] = [
     B('این |موتر را ببینید که از جا حرکت می‌کند.', S('car', 'car', 820, 560, 260, 130), G(540, 960, 262)),
     B('هر ثانیه سرعتش را |می‌نویسیم: دو، چهار، شش.', Table('tb', 960, 310, [130, 90, 90, 90], [['ثانیه', '۱', '۲', '۳'], ['سرعت', '۲', '۴', '۶']], colors=['orange', 'white', 'white', 'white'])),
     B('می‌بینید؟ در هر ثانیه |دو تا زیاد می‌شود. همین دو، شتاب است.', T('هر بار ۲ تا زیاد', 's2', to='tb', side='down', color='green')),
-    B('پس |تغییر سرعت را تقسیم زمان می‌کنیم.', Split(), E('a = \\frac{\\Delta v}{t}', 'eq', size=40, color='yellow'), T('تغییر سرعت', to='eq', side='up', color='red'), T('زمان', to='eq', side='down', color='blue')),
+    B('پس |تغییر سرعت را تقسیم زمان می‌کنیم.', Split(), E('a = \\frac{\\Delta v}{t}', 'eq', size=40, color='white'), T('تغییر سرعت', to='eq', side='up', color='red'), T('زمان', to='eq', side='down', color='blue')),
     B('و یک چیز جالب: موتری که بسیار تیز ولی |یک‌سان می‌رود، شتابش صفر است.', T('تیز ولی یک‌سان؟ شتاب = ۰', 's3', color='pink')),
 ]
 L['l2_direction'] = [
@@ -235,12 +243,16 @@ L['net_force'] = [
 ]
 L['l2_friction'] = [
     head('حساب با اصطکاک', 'With friction'),
-    B('حالا یک سؤال واقعی‌تر. یک |جعبهٔ ده کیلوگرامی روی |زمین.', P('box', 'crate', 700, 250, 90), G(), T('۱۰ kg', by='box', side='up', color='blue')),
+    B('بیایید یک سؤال واقعی حل کنیم. یک |جعبه داریم، روی |زمین، |ده کیلوگرام.', P('box', 'crate', 700, 250, 90), G(), T('۱۰ kg', 'mm', by='box', side='up', color='blue')),
     B('ما با |پنجاه نیوتن تیله می‌کنیم.', F('f', 'box', 'right', '۵۰ N', color='green', len=120, w=5)),
     B('اما زمین آرام نمی‌نشیند: |بیست نیوتن پس می‌گیرد.', F('fr', 'box', 'left', '۲۰ N', 'friction', 'red', 60)),
-    B('قدم اول: |قوهٔ خالص. پنجاه منفی بیست، سی.', Split(), T('۱. قوهٔ خالص', 'k1', color='orange'), E('50 - 20 = 30 \\ \\text{N}', 'e1', size=30)),
-    B('قدم دوم: |تقسیم کتله. سی تقسیم ده، سه.', T('۲. تقسیم کتله', 'k2', color='orange'), E('a = \\frac{30}{10} = 3 \\ \\text{m/s²}', 'e2', size=32, color='yellow'), C('e2')),
-    B('بسیار شاگردان |این بیست را فراموش می‌کنند. شما نکنید!', T('این را فراموش نکن!', to='fr', side='down', color='pink'), Tie('fr', 'e1')),
+    B('سؤال این است: |شتابش چقدر است؟', T('شتاب = ؟', 'ask', color='yellow', size=26)),
+    B('اولین چیزی که به ذهن من می‌آید: قوه داریم، حرکت داریم. چه چیزی این دو را به هم وصل می‌کند؟ |قانون دوم!', Split(), E('a = \\frac{F}{m}', 'eq', size=36, color='white')),
+    B('اما کدام قوه را بگذاریم؟ این پنجاه را؟ نه! |قوهٔ خالص را. اگر می‌خواهید، همین‌جا خودتان کوشش کنید.', T('قوهٔ خالص!', to='eq~F', side='left', color='red', wavy=True)),
+    B('خوب، با هم ببینیم. این دو مخالف هم اند، پس کم می‌کنیم: |پنجاه منفی بیست، سی.', E('50 - 20 = 30 \\ \\text{N}', 'e1', size=28)),
+    B('و سی تقسیم ده، |سه متر بر ثانیهٔ مربع.', E('a = \\frac{30}{10} = 3 \\ \\text{m/s²}', 'e2', size=32, color='white'), Frame('e2')),
+    B('آیا جور می‌آید؟ بدون اصطکاک، پنج می‌شد. با اصطکاک، سه. بلی، کمتر شد، |درست همان‌طور که باید باشد.', T('بدون اصطکاک ۵، حالا ۳', by='e2', side='down', color='green')),
+    B('بسیار شاگردان |این بیست را فراموش می‌کنند. شما نکنید!', T('این را فراموش نکن!', to='fr', side='down', color='pink', wavy=True)),
 ]
 L['friction'] = [
     head('اصطکاک', 'Friction'),
@@ -272,15 +284,16 @@ L['lift'] = [
 # ───────── the third law ─────────
 L['l3'] = [
     head('قانون سوم نیوتن', "Newton's Third Law"),
-    B('فکر کنید شما و دوست‌تان روی |یخ، |روبه‌روی هم |ایستاده اید.', dict(op='ink', id='ice', d='M 540 252 C 660 248 820 256 960 251', color='blue', w=4), P('a', 'push_girl', 640, 250, 84), P('b', 'push_girl', 780, 250, 84, flip=True)),
-    B('شما |او را تیله می‌کنید.', F('f1', 'b', 'right', 'بر دوست', color='red', len=70)),
-    B('چه می‌شود؟ او عقب می‌رود. اما |شما هم عقب می‌روید!', F('f2', 'a', 'left', 'بر شما', color='green', len=70)),
-    B('چون در همان لحظه، او هم شما را |تیله کرده، با همان زور.', T('هم‌زمان و هم‌اندازه', 's', color='yellow', size=26)),
-    B('پس قوه هیچ وقت تنها نمی‌آید. همیشه |جوره است: عمل و |عکس‌العمل.', Split(), T('عمل = عکس‌العمل', 'eq', color='orange', size=30, en='action = reaction'), Wig('eq')),
-    B('یک چیز بسیار مهم: این دو قوه بر |دو جسم جدا اند. یکی بر شما، یکی بر او.', T('هر کدام بر یک جسمِ دیگر!', 'two', to='eq', side='down', color='pink')),
-    B('مثال می‌خواهید؟ |راکت: گاز را |پایین می‌زند، و گاز راکت را |بالا.', P('rk', 'rocket', 110, 420, 72), F('gas', 'rk', 'down', 'گاز پایین', color='red', len=46), F('up', 'rk', 'up', 'راکت بالا', color='green', len=46)),
-    B('|می‌بینید؟ درست مثل شما و دوست‌تان روی یخ.', Tie('rk', 'a', 'همان قصه')),
-    B('حالا کمی |عقب برویم و همه را یکجا ببینیم. هر جایش هنوز سخت است، همان را نشان بدهید.', LOOK),
+    B('فکر کنید شما و دوست‌تان روی |یخ هستید. این |شما، و این هم |دوست‌تان، روبه‌روی هم.', dict(op='ink', id='ice', d='M 540 252 C 660 248 820 256 960 251', color='blue', w=4), P('a', 'push_girl', 640, 250, 84), P('b', 'push_girl', 780, 250, 84, flip=True)),
+    B('شما |او را تیله می‌کنید. او عقب می‌رود. تا اینجا عادی است.', F('f1', 'b', 'right', 'بر دوست', color='red', len=70)),
+    B('اما شما چه می‌شوید؟ یک لحظه فکر کنید. اگر روی یخ کرده باشید، می‌دانید: |شما هم عقب می‌روید!', F('f2', 'a', 'left', 'بر شما', color='green', len=70)),
+    B('صبر کنید، او که شما را تیله نکرد! یا کرد؟ بلی، کرد. در |همان لحظه، و با همان اندازه زور.', T('هم‌زمان و هم‌اندازه', 's', color='yellow', size=26)),
+    B('پس قوه هیچ وقت تنها نمی‌آید؛ همیشه |جوره است. به یکی عمل می‌گوییم و به دیگری عکس‌العمل.', Split(), T('عمل = عکس‌العمل', 'eq', color='orange', size=30, en='action = reaction'), Wig('eq')),
+    B('شاید بپرسید: اگر مساوی و مخالف اند، چرا یکدیگر را از بین نمی‌برند؟ سؤال بسیار خوب! چون |بر دو جسم جدا اند.', T('هر کدام بر یک جسمِ دیگر!', 'two', to='eq', side='down', color='pink', wavy=True)),
+    B('ببینید: |این یکی بر دوست‌تان است، و |این یکی بر خود شما.', Hover('f1', dur=1.4), Hover('f2', dur=1.4)),
+    B('ببینیم جای دیگر هم درست است؟ یک |راکت. گاز را |پایین می‌زند، و گاز راکت را |بالا.', P('rk', 'rocket', 110, 420, 72), F('gas', 'rk', 'down', 'گاز پایین', color='red', len=46), F('up', 'rk', 'up', 'راکت بالا', color='green', len=46)),
+    B('می‌بینید؟ |درست همان قصهٔ یخ است.', Tie('rk', 'a', 'همان قصه')),
+    B('حالا کمی |عقب برویم و همه را یکجا ببینیم. هر جایش هنوز سخت است، همان را بگویید.', LOOK),
 ]
 L['l3_easy'] = [
     head('قانون سوم، ساده', 'Third Law'),
@@ -329,7 +342,7 @@ L['crash'] = [
     B('بر موتر |این‌قدر.', F('f1', 'c', 'right', 'F', color='red', len=36, off=-30)),
     B('و بر لاری؟ |دقیقاً همان‌قدر! حیران شدید؟', dict(op='arr', id='f2', x1=640, y1=292, x2=600, y2=292, color='red', t='F'), T('هر دو مساوی!', 's0', color='yellow', size=26)),
     B('پس چرا موتر |زیادتر خراب می‌شود؟ چون کتله‌اش کم است.', T('کتله‌اش کم است', to='c', side='up', color='blue')),
-    B('قانون دوم را به یاد بیاورید: قوه یکی، اما |کتلهٔ کم یعنی شتاب زیاد.', Split(), E('a = \\frac{F}{m}', 'eq', size=40, color='yellow'), T('خرد شد ← a کلان می‌شود', to='eq', side='down', color='pink')),
+    B('قانون دوم را به یاد بیاورید: قوه یکی، اما |کتلهٔ کم یعنی شتاب زیاد.', Split(), E('a = \\frac{F}{m}', 'eq', size=40, color='white'), T('خرد شد ← a کلان می‌شود', to='eq', side='down', color='pink')),
     B('پس قوه مساوی است، |ضررش مساوی نیست.', T('قوه مساوی، ضرر نامساوی', 's', color='green')),
 ]
 L['wall'] = [
@@ -369,7 +382,7 @@ L['earth'] = [
     B('|سیب از درخت می‌افتد، چون |زمین آن را |کش می‌کند.', P('e', 'earth', 680, 480, 200), P('ap', 'apple', 755, 140, 50), F('f1', 'ap', 'down', 'زمین ← سیب', color='red', len=56)),
     B('اما قانون سوم می‌گوید سیب هم زمین را |بالا کش می‌کند، با همان قوه!', F('f2', 'e', 'up', 'سیب ← زمین', color='green', len=56, at='left')),
     B('پس چرا زمین |به طرف سیب نمی‌آید؟', T('چرا زمین نمی‌آید؟', 'q0', to='e', side='left', color='pink')),
-    B('چون کتلهٔ زمین |بسیار بسیار زیاد است. همان قوه، تقسیم یک عدد بی‌اندازه کلان.', E('a = \\frac{F}{m}', 'eq', size=40, color='yellow', part='left'), T('بی‌اندازه کلان', to='eq', side='down', color='blue')),
+    B('چون کتلهٔ زمین |بسیار بسیار زیاد است. همان قوه، تقسیم یک عدد بی‌اندازه کلان.', E('a = \\frac{F}{m}', 'eq', size=40, color='white', part='left'), T('بی‌اندازه کلان', to='eq', side='down', color='blue')),
     B('پس شتابش |تقریباً صفر است. می‌آید، اما هیچ کس دیده نمی‌تواند!', T('شتاب زمین تقریباً ۰', 's', part='left', color='green')),
 ]
 
@@ -421,14 +434,14 @@ def solve(words, num, F, m, a, want):
     part = {'m': [T('m = %s' % ('%s kg' % num(m) if want != 'm' else '?'), 'lm', by='box', side='up', color='blue')],
             'F': [Arrow('f', 'box', 'right', '%s N' % num(F) if want != 'F' else 'F = ?')],
             'a': [dict(op='arr', id='acc', x1=690, y1=292, x2=850, y2=292, color='green', t='a = %s' % (num(a) if want != 'a' else '?'), at='down')]}
-    return [head('حل سؤال', "Let's solve it"),
-            B('بیایید اول رسمش کنیم. این |جسم ما روی |زمین است.', P('box', 'crate', 690, 250, 84), G()),
+    return glide([head('حل سؤال', "Let's solve it"),
+            B('خوب، من همیشه اول رسمش می‌کنم. این |جسم ما، روی |زمین.', P('box', 'crate', 690, 250, 84), G()),
             B('می‌دانیم |%s آن %s %s است.' % (say[known[0]], words(val[known[0]]), unit[known[0]]), *part[known[0]]),
             B('و |%s %s %s است.' % (say[known[1]], words(val[known[1]]), unit[known[1]]), *part[known[1]]),
-            B('|%s را می‌خواهیم، پس |%s.' % (say[want], how), *part[want], Split(), E(shape, 'shape', size=38, color='yellow')),
-            B('حالا فقط عددها را |به جایش می‌گذاریم.', E(put, 'put', size=34)),
+            B('|%s را می‌خواهیم، پس |%s.' % (say[want], how), *part[want], Split(), E(shape, 'shape', size=38, color='white')),
+            B('اگر می‌خواهید، همین‌جا خودتان کوشش کنید. حالا فقط عددها را |به جایش می‌گذاریم.', E(put, 'put', size=34)),
             B('و جواب، %s|%s %s می‌شود.' % ('تقریباً ' if approx else '', words(val[want]), unit[want]),
-              E('%s %s %s \\ \\text{%s}' % (want, eq, num(val[want]), sign[want]), 'ans', size=36, color='green'), Wig('ans'))]
+              E('%s %s %s \\ \\text{%s}' % (want, eq, num(val[want]), sign[want]), 'ans', size=36, color='green'), Wig('ans'))])
 
 
 
@@ -445,6 +458,46 @@ def practice(words, num, F, m, a, want):
     return beats, ask, yes, hint
 
 
+# The pen glides over a thing that is already on the board when the teacher says its name. Nobody has to write this down for every sentence:
+# it follows from the words and from what is on the board at that moment.
+_PICS = dict(crate='جعبه', ball='توپ', rock='سنگ', car='موتر', truck='لاری', book='کتاب', table='میز', rocket='راکت', apple='سیب', horse='اسپ', cart='کراچی', boat='کشتی', wall='دیوار', coin='سکه', glass='گیلاس', feather='پَر')
+_SIGNS = dict(F='قوه', m='کتله', a='شتاب')
+
+
+def glide(beats):
+    import re
+    known, out = {}, []
+    for b in beats:
+        parts, bars, n = b['say'].split('|'), [], 0
+        for p in parts[:-1]:
+            n += len(p)
+            bars.append(n)
+        say, do, found = ''.join(parts), list(b['do']), []
+        if not any(o['op'] in ('hover', 'look', 'zoom') for o in do):
+            for w, t in known.items():
+                for m in re.finditer(r'(?<![\w\u200c])%s(?=[ٔیو]?(?:[ .،:؟!]|$))' % re.escape(w), say):
+                    i = m.start()
+                    if i >= 4 and all(i - c > 16 or c - i > 12 for c in bars) and all(abs(i - f[0]) > 22 for f in found):
+                        found.append((i, t))
+                        break
+        for i, t in sorted(found)[-2:]:
+            at = sum(1 for o in do if o.get('cue', -1) >= 0 and o['cue'] < i) + sum(1 for c in bars if c < i)
+            do.insert(len(do) if not bars or i > bars[-1] else at, dict(op='hover', of=t, cue=i))
+        out.append(dict(b, do=do))
+        for o in b['do']:
+            if o['op'] == 'erase':
+                known = {w: t for w, t in known.items() if t not in o['target']}
+            if o['op'] in ('pic', 'slide', 'drop') and o['art'] in _PICS:
+                known[_PICS[o['art']]] = o['id']
+            if o['op'] == 'arr' and o.get('t') and o.get('id') and len(o['t']) < 12:
+                known[o['t']] = o['id']
+            if o['op'] == 'eq' and o.get('id'):
+                for k, w in _SIGNS.items():
+                    if re.search(r'(?<![A-Za-z\\])%s(?![A-Za-z])' % k, o['m']):
+                        known[w] = '%s~%s' % (o['id'], k)
+    return out
+
+
 # what a hint points at, where the drawing got another name
 _HINT = {'net_force': 'eq', 'lift': 'tb', 'l3': 'eq', 'l3_cancel': 'nb', 'walk': 'back', 'rocket': 'gas', 'crash': 's0', 'compare': 'k1'}
 
@@ -452,7 +505,7 @@ _HINT = {'net_force': 'eq', 'lift': 'tb', 'l3': 'eq', 'l3_cancel': 'nb', 'walk':
 def dress(units):
     """Gives the pieces of topics/newton.py their new beats; what is asked, understood and offered stays there."""
     for uid, beats in L.items():
-        units[uid]['beats'] = beats
+        units[uid]['beats'] = glide(beats)
     for u in units.values():
         c = u['check']
         if not c:

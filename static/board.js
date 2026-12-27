@@ -827,11 +827,11 @@
           var p = KB.clamp((this.st - a.start) / a.dur, 0, 1);
           if (a.type === 'draw') { var pp = this.drawEl(r.entry, p * a.el.dur, false); if (pp) { pen = pp; this.penCol = a.el.color; } if (p >= 1) { this.finishEl(r.entry); r.state = 2; } }
           else if (a.type === 'erase') { if (p >= 1) { this.finishErase(a, r); r.state = 2; } }
-          else if (p >= 1) r.state = 2;
+          else { if (a.type === 'hover') { pen = this.hoverAt(a, p) || pen; } if (p >= 1) r.state = 2; }
         }
       }
       this.pen = pen;
-      if (this.sound) this.sound.frame(pen, sc.acts.some(function (a, n) { return a.type === 'erase' && self.run[n].state === 1; }), dt);
+      if (this.sound) this.sound.frame(pen && pen.hover ? null : pen, sc.acts.some(function (a, n) { return a.type === 'erase' && self.run[n].state === 1; }), dt);
       if (this.st >= sc.dur && !this.sceneEnded) {
         // make sure nothing is left half drawn
         for (var j = 0; j < sc.acts.length; j++) { var rr = this.run[j]; if (rr.state === 0) this.beginAct(sc.acts[j], rr); if (rr.state === 1) { if (sc.acts[j].type === 'draw') this.finishEl(rr.entry); else if (sc.acts[j].type === 'erase') this.finishErase(sc.acts[j], rr); rr.state = 2; } }
