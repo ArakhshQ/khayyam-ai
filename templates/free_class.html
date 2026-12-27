@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+{% with t='صنف رایگان (آزمایشی)', d='استاد خیام روی تخته', path='/free', img=None %}{% include '_light_head.html' %}{% endwith %}
+  <meta name="robots" content="noindex">
+  <link rel="stylesheet" href="/static/free_class.css">
+</head>
+<body class="light on-light lesson-page">
+{% if not standalone %}{% with here='' %}{% include '_light_top.html' %}{% endwith %}{% endif %}
+<main class="lt-wrap lp fc" id="main">
+  <section class="player" id="player" aria-label="تختهٔ استاد">
+    <div class="pl-stage"><div class="pl-board" id="board"></div></div>
+    <p class="pl-cap" id="cap" aria-live="polite">هر چه می‌خواهید یاد بگیرید، بپرسید. هر وقت خواستید، حرف استاد را قطع کنید.</p>
+    <form class="fc-bar" id="form">
+      <button type="button" id="mic" class="fc-mic" aria-pressed="false">گپ زدن</button>
+      <input id="q" type="text" maxlength="600" autocomplete="off" placeholder="مثلاً: قضیهٔ فیثاغورث چیست؟" aria-label="سؤال شما">
+      <button type="submit" class="fc-send">پرسیدن</button>
+      <button type="button" id="stop" class="fc-stop" hidden>توقف</button>
+    </form>
+  </section>
+  <div class="fc-info">
+    <label>مغز: <select id="model" dir="ltr">{% for m in cfg.models %}<option{% if m == cfg.model %} selected{% endif %}>{{ m }}</option>{% endfor %}</select></label>
+    <span id="mode"></span>
+    <span id="times" dir="ltr"></span>
+  </div>
+  <p class="fc-note">این صفحه برای آزمایش است. سؤال‌ها به سرویس رایگان گوگل می‌روند و ممکن است برای بهتر ساختن آن استفاده شوند؛ معلومات شخصی ننویسید.</p>
+</main>
+<script>window.FREE = {{ cfg|tojson }};</script>
+<script src="/static/ui.js"></script>
+<script src="/static/board_core.js"></script><script src="/static/board_math.js"></script><script src="/static/board_art.js"></script><script src="/static/board_model.js"></script><script src="/static/board.js"></script>
+<script src="/static/free_class.js"></script>
+</body>
+</html>

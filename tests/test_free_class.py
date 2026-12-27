@@ -1,0 +1,56 @@
+"""The free class (free_class.py) without any real service."""
+import os,sys,tempfile,json
+os.chdir(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); sys.path.insert(0,'.')
+os.environ.update(DATABASE_URL='sqlite:///'+tempfile.mkdtemp()+'/t.db',SECRET_KEY='t',OPENAI_API_KEY='x',GROQ_API_KEY='x',FREE_CLASS='on',
+                  FREE_GEMINI_KEY='',FREE_AZURE_SPEECH_KEY='',FREE_AZURE_SPEECH_REGION='',FREE_BRAIN_MODEL='')
+import app as A, free_class as F
+from database import db,User
+from auth import hash_password
+A.limiter.enabled=False; A.app.config.update(WTF_CSRF_ENABLED=False,SESSION_COOKIE_SECURE=False); A.app.instance_path
+fails=0
+def chk(n,ok,x=''):
+    global fails; fails+=0 if ok else 1; print('ok  ' if ok else 'FAIL',n,'' if ok else x)
+R=F.BeatReader
+src='```json\n[{"say":"یک {نیم} است","do":[{"op":"math","m":"\\frac{1}{2} \\times 4"}]},\n{"say":"دو \\"نقل\\"","do":[]}, {bad}, {"say":"سه"}]\n```'
+r=R(); got=[]
+for ch in src: got+=r.feed(ch)
+chk('beats read one letter at a time, broken one skipped',[b['say'] for b in got]==['یک {نیم} است','دو "نقل"','سه'],got)
+chk('one backslash in a formula is repaired',got[0]['do'][0]['m']=='\\frac{1}{2} \\times 4',got[0])
+chk('doubled backslashes stay right',R().feed('{"say":"x","do":[{"m":"\\\\frac{1}{2}"}]}')[0]['do'][0]['m']=='\\frac{1}{2}')
+c=A.app.test_client()
+chk('needs an account',c.get('/free').status_code in (302,401) and c.post('/api/free/ask',json={'q':'x'}).status_code in (302,401))
+with A.app.app_context():
+    db.create_all(); db.session.add(User(username='ali',email='a@t.t',password_hash=hash_password('password1'),is_verified=True,email_verified=True,personality='coach')); db.session.commit()
+r=c.post('/api/login',json={'email':'a@t.t','password':'password1'}); page=c.get('/free'); chk('page opens',page.status_code==200,(r.status_code,page.status_code))
+import re
+def cls(): return re.search(r'"cls": ?"(\w+)"',c.get('/free').text).group(1)
+def ask(k,q='س',**kw):
+    r=c.post('/api/free/ask',json=dict(cls=k,q=q,**kw)); return r.status_code,[json.loads(l) for l in r.text.splitlines() if l.startswith('{')] if r.status_code==200 else r.json
+k=cls(); s,o=ask(k); b=[x for x in o if x['type']=='beat']
+chk('example answer: every beat and every drawing survives the checker',s==200 and len(b)==len(F.EXAMPLE) and [len(x['beat']['do']) for x in b]==[len(x['do']) for x in F.EXAMPLE],o)
+chk('no voice key: 404',c.get('/api/free/voice/%s/0'%k).status_code==404)
+s,o=ask(k,shown=2); chk('interrupted after 2: goes on from there',[x['i'] for x in o if x['type']=='beat'][0]==2,o)
+chk('an older page is refused',ask('old')[0]==409)
+# a stand-in Gemma and Azure
+os.environ.update(FREE_GEMINI_KEY='g',FREE_AZURE_SPEECH_KEY='a',FREE_AZURE_SPEECH_REGION='eastus',FREE_VOICE='test-'+os.urandom(4).hex())
+seen={}; calls=[]
+def fake(t):
+    def f(model,system,prompt,key): seen.update(model=model,prompt=prompt,key=key); yield from [t[i:i+7] for i in range(0,len(t),7)]
+    return f
+F.brain_stream=fake('{"say":"دو جمع دو چهار می‌شود.","do":[{"op":"math","m":"2+2=4"}]}\n{"say":"غلط","do":[{"op":"math","m":"2+3=6"}]}\n{"say":"بعدی"}')
+k=cls(); s,o=ask(k,'دو جمع دو؟',model='gpt-6.2-sol')
+chk('a wrong sum stops the answer before the board',[x['type'] for x in o]==['beat','stopped'],o)
+chk('own key only, unknown model refused',seen['key']=='g' and seen['model'] in F.BRAINS,seen)
+F.azure_voice=lambda say,*a: calls.append(say) or b'mp3'
+made=[c.get('/api/free/voice/%s/0'%k) for _ in range(2)]; chk('voice made once, then reused',[r.data for r in made]==[b'mp3']*2 and len(calls)==1,calls)
+chk('no voice for a sentence that does not exist',c.get('/api/free/voice/%s/7'%k).status_code==404)
+ask(k,'چرا؟',shown=1); chk('the brain sees the class so far',all(w in seen['prompt'] for w in ('دو جمع دو؟','چهار می‌شود','چرا؟')),seen['prompt'])
+os.environ['FREE_MONTHLY_CHARS']='1'; os.environ['FREE_VOICE']+='x'; chk('monthly voice limit',c.get('/api/free/voice/%s/0'%k).status_code==429 and len(calls)==1)
+os.environ['FREE_USER_DAILY_ASKS']='2'; chk('daily question limit',ask(k)[0]==429)
+def boom(*a):
+    raise F.FreeError('limit','429'); yield
+os.environ['FREE_USER_DAILY_ASKS']='99'; F.brain_stream=boom; chk('Google limit is told plainly',ask(k)[1]==[{'type':'error','code':'limit'}])
+import shutil,glob
+for f in glob.glob(os.path.join(A.app.instance_path,'free-voice','*.mp3')):
+    if open(f,'rb').read()==b'mp3': os.remove(f)
+print('FAILS',fails)

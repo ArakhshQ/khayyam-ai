@@ -4887,6 +4887,12 @@ import lessons as ready_lessons
 ready_lessons.register(app, db=db, limiter=limiter, admin_required=admin_required, current_user=current_user, openai_client=openai_client, site_url=site_url)
 
 
+# ── The free class (experiment): only when FREE_CLASS=on ──
+if os.getenv('FREE_CLASS', '').strip().lower() == 'on':
+    import free_class
+    free_class.register(app, db=db, limiter=limiter, login_required=login_required, current_user=current_user)
+
+
 # ── The installable app: its description, its worker (must live at the root of the site) and the page shown without a connection ──
 @app.route("/manifest.webmanifest")
 def web_manifest():

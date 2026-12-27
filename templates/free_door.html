@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+{% with t='صنف آزمایشی', d='استاد خیام روی تخته', path='/', img=None %}{% include '_light_head.html' %}{% endwith %}
+  <link rel="stylesheet" href="/static/free_class.css">
+</head>
+<body class="light on-light lesson-page">
+<main class="lt-wrap lp fc-door" id="main">
+  <h1>صنف آزمایشی استاد خیام</h1>
+  {% if closed %}<p>این صفحه هنوز آماده نیست: در Render برای <bdi>FREE_SITE_CODE</bdi> یک کود با ۸ حرف یا بیشتر بگذارید.</p>
+  {% else %}<form method="post" class="fc-code">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label for="code">کود ورود</label>
+    <input id="code" name="code" type="password" autocomplete="off" required autofocus>
+    {% if bad %}<p role="alert" class="fc-bad">کود درست نیست.</p>{% endif %}
+    <button type="submit" class="btn btn-gold">داخل شدن</button>
+  </form>{% endif %}
+</main>
+</body>
+</html>

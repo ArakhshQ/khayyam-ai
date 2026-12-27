@@ -1,0 +1,16 @@
+.fc { padding-top: 14px; }
+.fc-bar { display: flex; gap: 8px; padding: 8px 4px 4px; }
+.fc-bar input { flex: 1; min-width: 0; min-height: 48px; padding: 0 16px; border: 1px solid rgba(251, 247, 236, .3); border-radius: 14px; background: #fff; color: #14201c; font: inherit; }
+.fc-bar button { min-height: 48px; padding: 0 18px; border: 0; border-radius: 14px; font: inherit; font-weight: 700; cursor: pointer; background: #e2bd62; color: #1d1a0c; }
+.fc-bar .fc-mic, .fc-bar .fc-stop { background: rgba(251, 247, 236, .14); color: #fbf7ec; }
+.fc-bar .fc-mic[aria-pressed="true"] { background: #b3382c; color: #fff; }
+.fc-bar :focus-visible { outline: 3px solid #f3d88f; outline-offset: 2px; }
+.fc-info { display: flex; flex-wrap: wrap; gap: 8px 22px; align-items: center; margin-top: 14px; font-size: 14px; color: var(--ink-soft); }
+.fc-info select { font: inherit; padding: 4px 8px; }
+.fc-note { margin-top: 8px; font-size: 13.5px; line-height: 2; color: var(--ink-soft); }
+@media (max-width: 620px) { .fc-bar { flex-wrap: wrap; } .fc-bar input { flex-basis: 100%; order: -1; } .fc-bar button { flex: 1; } }
+.fc-door { max-width: 460px; padding-top: 12vh; }
+.fc-door h1 { font-family: var(--font-display); font-size: 34px; line-height: 1.6; }
+.fc-code { display: grid; gap: 12px; margin-top: 18px; }
+.fc-code input { min-height: 48px; padding: 0 16px; border: 1px solid var(--ink-soft); border-radius: 14px; font: inherit; }
+.fc-bad { color: #a3281d; }
