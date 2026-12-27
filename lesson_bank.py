@@ -267,7 +267,9 @@ class Bank:
         return self.make(st, beats, 'teach', uid, score)
 
     def practice(self, st):
-        beats, check = self.t.exercises()
+        cur = (self.units.get(st.get('unit')) or {}).get('topic') or st.get('topic')
+        st['topic'] = cur
+        beats, check = self.t.exercises(cur, st.get('seen', ())) if hasattr(self.t, 'TOPICS') else self.t.exercises()
         st.update(unit='practice', tries=0, options=None, offer=None, check=check, params=check['params'], solved=False)
         return self.make(st, beats + [check['ask']], 'practice', 'practice')
 
@@ -278,7 +280,7 @@ class Bank:
         unit = self.units.get(st.get('unit'))
         hit = lambda ps: any(re.search(p, x) for p in ps for x in (norm(q), n))
         if 'number' in c:
-            got = re.findall(r'\d+(?:\.\d+)?', n)
+            got = re.findall(r'(?<![\d)])-?\d+(?:\.\d+)?', re.sub('منفی ', '-', n) if c['number'] < 0 or '-' in q or 'منفی' in n else n)
             ok = bool(got) and abs(float(got[-1]) - c['number']) < .02
             bad = bool(got) and not ok
         else:
@@ -294,7 +296,7 @@ class Bank:
             st['check'] = None
             say = [dict(b, say=re.sub(r'^(آفرین|درست است|درست|دقیقاً)[!،]? ?', '', b['say'])) for b in c['yes']]
             say[0]['say'] = 'پروا ندارد، با هم ببینیم. ' + say[0]['say']
-            if 'number' in c:
+            if 'number' in c and c.get('params'):
                 return self.make(st, self.t.solve(c['params']), 'told', st.get('unit'), extra=[self.offer(st, unit or {'next': 'practice'})])
             return self.make(st, say, 'told', st.get('unit'), keep=True, extra=[self.offer(st, unit)])
         return self.make(st, c['hint'], 'hint', st.get('unit'), keep=True)
@@ -322,7 +324,12 @@ class Bank:
             if r:
                 return r
         # 3. a calculation, or new numbers for the last one
-        got = quantities(q)
+        got = quantities(q) if hasattr(self.t, 'solve') else {}
+        if hasattr(self.t, 'calc'):
+            r = self.t.calc(q)
+            if r:
+                st.update(unit=None, topic=r[0], check=None, tries=0, options=None, solved=False, offer='practice')
+                return self.make(st, r[1], 'solve', 'solve:' + r[0], extra=[self.offer(st, {'next': 'practice'})])
         if len(got) == 2 and (asks or re.search(r'حساب|پیدا|حل|چن', n)):
             r = self.t.solve(got)
             if r:
@@ -342,7 +349,7 @@ class Bank:
         # 4. the small words of a class
         said = next((k for k, p in _SAY.items() if p.search(n)), None)
         if said == 'greet':
-            return self.make(st, [{'say': 'سلام! خوش آمدید. امروز قانون‌های نیوتن را با هم کار می‌کنیم. از کدام شروع کنیم؟', 'do': [], 'ask': True}], 'talk')
+            return self.make(st, [{'say': getattr(self.t, 'HELLO', 'سلام! خوش آمدید. امروز قانون‌های نیوتن را با هم کار می‌کنیم. از کدام شروع کنیم؟'), 'do': [], 'ask': True}], 'talk')
         if said == 'thanks':
             return self.make(st, [{'say': 'خواهش می‌کنم! هر وقت سؤال داشتید، بپرسید.', 'do': []}], 'talk', keep=bool(st.get('pre')))
         if said == 'practice':
@@ -378,6 +385,7 @@ class Bank:
             return self.teach(st, r[0][1], r[0][0])
         if not r or r[0][0] < MAYBE:
             return None
+        st['top'] = r[0][0]
         if r[0][0] >= SURE and (len(r) < 2 or r[0][0] - r[1][0] >= CLOSE or r[0][0] > .93):
             return self.teach(st, r[0][1], r[0][0])
         if len(r) > 1 and r[1][0] >= MAYBE and r[0][0] - r[1][0] < CLOSE:
@@ -407,6 +415,36 @@ class Bank:
     def unsure(self, q, st):
         """There is no live AI to hand the question to: say so plainly."""
         return self.make(st, [{'say': 'این سؤال بیرون از درس امروز ما است. دربارهٔ قانون‌های نیوتن هر چه می‌خواهید، بپرسید.', 'do': [], 'ask': True}], 'outside', keep=bool(st.get('pre')))
+
+
+class Library:
+    """Several banks behind one door. The class stays with the bank it is in, unless another one knows the question clearly better."""
+    def __init__(self, *topics):
+        self.banks = [Bank(t) for t in topics]
+
+    def answer(self, q, st):
+        cur = st.get('lib', len(self.banks) - 1)
+        old, best = copy.deepcopy(st), None
+        for i in [cur] + [i for i in range(len(self.banks)) if i != cur]:
+            s = copy.deepcopy(old) if i == cur else {k: v for k, v in old.items() if k in ('n', 'pre', 'turn')}
+            s.pop('top', None)
+            a = self.banks[i].answer(q, s)
+            if not a:
+                continue
+            if i == cur and not s.get('top') and a['kind'] != 'which':      # an answer, a small word, a calculation: it belongs to this class
+                best = (9, a, s, i)
+                break
+            v = a['score'] + (.04 if i == cur else 0) - (.3 if a['kind'] == 'which' else 0) + (5 if a['kind'] == 'solve' else 0)
+            if a['kind'] not in ('talk', 'practice') and (best is None or v > best[0]):
+                best = (v, a, s, i)
+        if not best:
+            return None
+        st.clear()
+        st.update(best[2], lib=best[3])
+        return best[1]
+
+    def unsure(self, q, st):
+        return self.banks[0].make(st, [{'say': 'این سؤال را هنوز آماده ندارم. دربارهٔ ریاضی، فزیک، کیمیا یا بیولوژی چیز دیگری بپرسید.', 'do': [], 'ask': True}], 'outside', keep=bool(st.get('pre')))
 
 
 def finish(b, pre):

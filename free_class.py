@@ -28,6 +28,7 @@ from sqlalchemy import text
 import board_check as BC
 import lesson_bank
 import topics.newton
+import topics.script
 import metering
 
 GEMMA_URL = 'https://generativelanguage.googleapis.com/v1beta/models/%s:streamGenerateContent?alt=sse'
@@ -264,7 +265,7 @@ BUSY = {}                                                  # model -> until when
 def register(app, *, db, limiter, login_required, current_user):
     system = PROMPT + _teaching_ref()                      # loaded now, at the start: it took 30 s on the small server when the first question did it
     classes, lock, ready = {}, threading.Lock(), {'table': False}
-    bank = lesson_bank.Bank(topics.newton)                 # prepared pieces: they answer first, the live AI only what they do not cover
+    bank = lesson_bank.Library(topics.newton, topics.script.Scripts())                 # prepared pieces: they answer first, the live AI only what they do not cover
     voice_dir = os.path.join(app.instance_path, 'free-voice')
 
     def num(name, default):

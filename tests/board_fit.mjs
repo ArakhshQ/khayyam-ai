@@ -15,4 +15,5 @@ for (uid of Object.keys(U)) {
   if (only && uid !== only) continue; bad = []; aim = new Set(U[uid].flatMap(b => b.do.flatMap(o => [o.near, o.a, o.b].filter(x => String(x).includes('~')).map(x => x.split('~')[0])))); const t0 = performance.now(), scenes = U[uid].map(b => ({ ...b, fresh: b.page, clear: false })), m = KB.buildModel({ v: 1, title: '', scenes }, { wide: true, H: 530, ts: .64, cw: 0, ch: 0 }), ms = performance.now() - t0; slow = Math.max(slow, ms);
   const why = [...bad.map(b => b.slice(1).join(' over ')), ...m.warnings.filter(x => !/^contained k/.test(x))]; if (why.length) { fails++; console.log('FAIL', uid, why.join(' | ')); }
 }
+if (KB.handMissing) for (const [c, s] of Object.entries(KB.handMissing)) { fails++; console.log('FAIL', 'the hand cannot write', JSON.stringify(c), 'in', s); }
 console.log('pieces', Object.keys(U).length, 'words placed', words, 'slowest', Math.round(slow), 'ms'); console.log('FAILS', fails);

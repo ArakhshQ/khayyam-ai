@@ -85,7 +85,7 @@
     plan.sk = out; plan.skLen = len || 1; return plan;
   }
   var artPlan = KB.artPlan, drawArt = KB.drawArt;
-  KB.artPlan = function (name, box, seed, flip) { var p = artPlan(name, box, seed, flip); return p && KB.PICS.indexOf(p.key) >= 0 ? sketch(p) : p; };
+  KB.artPlan = function (name, box, seed, flip) { var p = artPlan(name, box, seed, flip); return p && p.parts ? sketch(p) : p; };
   // the strokes from number `from` up to progress p -> {i: how many are done, pen}
   KB.drawSketch = function (ctx, plan, from, p, pat) {
     var upto = p * plan.skLen, i = from, s = null; ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';

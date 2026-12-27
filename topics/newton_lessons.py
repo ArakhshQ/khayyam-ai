@@ -38,7 +38,7 @@ def Zoom(of): return dict(op='zoom', of=of)
 def Hover(of, **kw): return dict(op='hover', of=of, **kw)
 def Split(**kw): return dict(op='split', **kw)
 def C(target, color='orange'): return dict(op='mark', target=target, style='circle', color=color)
-def Tick(target): return dict(op='mark', target=target, style='tick')
+def Tick(target): return dict(op='tick', of=target)
 def Wipe(*t): return dict(op='erase', target=list(t))
 def Table(id, x, y, cols, rows, **kw): return dict(op='grid', id=id, x=x, y=y, cols=cols, rows=rows, **kw)
 
@@ -470,11 +470,11 @@ def practice(words, num, F, m, a, want):
 
 # The pen glides over a thing that is already on the board when the teacher says its name. Nobody has to write this down for every sentence:
 # it follows from the words and from what is on the board at that moment.
-_PICS = dict(crate='جعبه', ball='توپ', rock='سنگ', car='موتر', truck='لاری', book='کتاب', table='میز', rocket='راکت', apple='سیب', horse='اسپ', cart='کراچی', boat='کشتی', wall='دیوار', coin='سکه', glass='گیلاس', feather='پَر')
+_PICS = dict(crate='جعبه', ball='توپ', rock='سنگ', car='موتر', truck='لاری', book='کتاب', table='میز', rocket='راکت', apple='سیب', horse='اسپ', cart='کراچی', boat='کشتی', wall='دیوار', coin='سکه', glass='گیلاس', feather='پَر', bulb='چراغ', battery='بطری', magnet='مقناطیس', plant='نبات', flask='فلاسک', drop='قطره', sun='آفتاب', earth='زمین', moon='مهتاب')
 _SIGNS = dict(F='قوه', m='کتله', a='شتاب')
 
 
-def glide(beats):
+def glide(beats, signs=None):
     import re
     known, out = {}, []
     for b in beats:
@@ -502,7 +502,7 @@ def glide(beats):
             if o['op'] == 'arr' and o.get('t') and o.get('id') and len(o['t']) < 12:
                 known[o['t']] = o['id']
             if o['op'] == 'eq' and o.get('id'):
-                for k, w in _SIGNS.items():
+                for k, w in (signs or _SIGNS).items():
                     if re.search(r'(?<![A-Za-z\\])%s(?![A-Za-z])' % k, o['m']):
                         known[w] = '%s~%s' % (o['id'], k)
     return out

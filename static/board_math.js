@@ -10,7 +10,7 @@
   var SYM = {
     times: '×', div: '÷', cdot: '·', pm: '±', le: '≤', ge: '≥', leq: '≤', geq: '≥', ne: '≠', neq: '≠', approx: '≈',
     pi: 'π', theta: 'θ', alpha: 'α', beta: 'β', gamma: 'γ', delta: 'δ', Delta: 'Δ', lambda: 'λ', mu: 'μ', sigma: 'σ', omega: 'ω', phi: 'φ',
-    to: '→', rightarrow: '→', leftarrow: '←', infty: '∞', degree: '°', circ: '°', sum: 'Σ', percent: '٪', '%': '٪', neg: '¬', in: '∈', cup: '∪', cap: '∩',
+    to: '→', rightarrow: '→', leftarrow: '←', infty: '∞', degree: '°', circ: '°', sum: 'Σ', int: '∫', percent: '٪', '%': '٪', neg: '¬', in: '∈', cup: '∪', cap: '∩',
     ',': ' ', ' ': ' ', ';': ' ', quad: ' ', ldots: '…', dots: '…'
   };
   var BIN = { '=': 1, '+': 1, '−': 1, '-': 1, '×': 1, '÷': 1, '<': 1, '>': 1, '≤': 1, '≥': 1, '≈': 1, '≠': 1, '→': 1, '±': 1, '·': 0 };

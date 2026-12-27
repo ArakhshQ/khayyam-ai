@@ -116,7 +116,7 @@ var ly = L ? y - eh / 2 - (L[1] + L[3]) : -99; c += (R[2] - x - ew / 2) * .3 + (
   };
   var pic = X.pic;
   X.pic = function (a, h) {                                              // with a place of its own, or wherever there is room
-    if (a.x != null) return pic(a, h); var v = KB.ART[KB.artName(a.art)]; if (!v) return null; v = v.vb || [0, 0, 100, v.h || 100]; var w = n(a.w, 90), hh = w * v[3] / v[2], p = find(h, Object.assign({ tilt: 0 }, a), w, hh, KB.hash(a.art + (a.id || '')));
+    if (a.x != null) return pic(a, h); var v = KB.ART[KB.artName(a.art)]; if (!v) return null; v = v.vb || [0, 0, 100, v.h || 100]; var w = n(a.w, 90), hh = w * v[3] / v[2], p = !a.near && middle(h, a, w, hh) || find(h, Object.assign({ tilt: 0 }, a), w, hh, KB.hash(a.art + (a.id || '')));
     if (!p) { h.warn('no room for the drawing ' + a.art); return null; } var r = pic(Object.assign({}, a, { x: p.x - w / 2, y: p.y + hh / 2 }), h); if (r && a.link) joined(a, h, r.el); return r;
   };
   // words that belong to a thing are written first; then the hand draws the small arrow from the words to the thing
@@ -201,6 +201,37 @@ var ly = L ? y - eh / 2 - (L[1] + L[3]) : -99; c += (R[2] - x - ew / 2) * .3 + (
   };
   X.frame = function (a, h) {                                            // this one is right: a box drawn around it in one go
     var b = boxOf(h, a.of); if (!b) return null; var el = h.mkEl(Object.assign({ color: 'green' }, a), 'mark', 'k'), p = 8; h.strokesOf(el, KB.rectLines(b[0] - p, b[1] - p, b[2] + 2 * p, b[3] + 2 * p, el.seed), { color: el.color, w: 2.8, speed: 480 }); return { el: el, noBox: true };
+  };
+  /* ───── drawings made of numbers (topics/figs.py), chains of words, tables that find their own place ───── */
+  function words(h, el, t, x, y, size, color) {                          // x, y: the middle
+    var z = KB.RTL_RE.test(t) ? size * 1.14 : size, w = h.measure(t, z, 'body'), d = Math.max(.12, t.length / 16); el.items.push({ t: 'x', mode: 'text', lines: [{ s: t, x: x - w / 2, y: y - z * .8, w: w, rtl: KB.RTL_RE.test(t) }], size: z, lh: z * 1.6, fam: 'body', weight: 400, color: color, t0: el.dur, d: d }); el.dur += d + .03; return w;
+  }
+  function middle(h, a, w, hh) {                                         // a drawing likes the middle of its half of the board
+    var s = space(h), g = grid(s, 1), r = region(s, a), cx = (Math.max(r[0], 0) + r[2]) / 2, i, d = [0, 25, -25, 50, -50, 80, -80, 110, 140]; for (i = 0; i < d.length; i++) for (var j = 0; j < 7; j++) { var x = cx + [0, 30, -30, 60, -60, 90, -90][j], y = 248 + d[i]; if (y - hh / 2 > 66 && x - w / 2 > r[0] + 14 && x + w / 2 < r[2] - 14 && free(g, x, y, w + 16, hh + 12, 0)) return { x: x, y: y, ang: 0 }; } return null;
+  }
+  function room(h, a, w, hh, seed, what) { var p = a.x == null && middle(h, a, w, hh) || a.x != null ? a.x == null ? middle(h, a, w, hh) : { x: a.x + w / 2, y: a.y + hh / 2 } : find(h, Object.assign({}, a, { tilt: 0 }), w + 14, hh + 10, seed) || find(h, { tilt: 0 }, w + 8, hh + 6, seed); if (!p) h.warn('no room for ' + what); return p; }
+  X.fig = function (a, h) {
+    var el = h.mkEl(a, 'path', 'f'), k = 1, p = null; [1.35, 1.15, 1, .85, .7].some(function (q, i) { k = q; if (i < 2 && (a.w * q > 455 || a.h * q > 400)) return false; if (i < 2) { var mid = middle(h, a, a.w * q, a.h * q); return (p = mid); } p = room(i < 4 ? { warn: function () {}, ids: h.ids, space: space(h), measure: h.measure } : h, a, a.w * q, a.h * q, el.seed, 'the figure'); return p; }); if (!p) return null;
+    var ox = p.x - a.w * k / 2, oy = p.y - a.h * k / 2; a.art.forEach(function (q, i) {
+      if (q[0] === 't') { words(h, el, q[3], ox + q[1] * k, oy + q[2] * k, q[5] * (k < 1 ? .92 : Math.min(1.15, k)), KB.color(q[4])); return; }
+      var pts = q[1].map(function (c) { return [ox + c[0] * k, oy + c[1] * k]; }), o = { color: KB.color(q[2]), w: 2.5, speed: 900 }, n0 = pts.length; h.strokesOf(el, [n0 > 5 ? KB.wobble(pts, el.seed + i, .5, 8) : pts], o);
+      if (q[0] === 'a') h.strokesOf(el, KB.arrowHead(pts[n0 - 2][0], pts[n0 - 2][1], pts[n0 - 1][0], pts[n0 - 1][1], el.seed + i, 11), o);
+    });
+    var f = Math.min(1, 6 / el.dur); if (f < 1) { el.items.forEach(function (i) { i.t0 *= f; i.d *= f; }); el.dur *= f; } el.solid = true; el.bbox = [ox, oy, a.w * k, a.h * k]; return { el: el };
+  };
+  X.flow = function (a, h) {                                             // one thing leads to the next: from right to left, or down when it is too wide
+    var el = h.mkEl(a, 'path', 'f'), z = 21, C2 = ['yellow', 'blue', 'green', 'pink', 'orange'], ws = a.items.map(function (t) { return h.measure(t, z * 1.14, 'body'); }), sum = ws.reduce(function (p, c) { return p + c; }, 0) + 54 * (ws.length - 1), down = sum > 440, w = down ? Math.max.apply(null, ws) : sum, hh = down ? ws.length * 32 + (ws.length - 1) * 26 : 34, p = room(h, a, w, hh, el.seed, 'the chain');
+    if (!p) return null; var x = p.x + w / 2, y = p.y - hh / 2 + 16; a.items.forEach(function (t, i) {
+      var col = KB.color(C2[i % 5]); words(h, el, t, down ? p.x : x - ws[i] / 2, y, z, col); if (i === ws.length - 1) return;
+      var q = down ? [[p.x, y + 17], [p.x, y + 40]] : [[x - ws[i] - 10, y], [x - ws[i] - 44, y]]; h.strokesOf(el, [q], { color: '#ffffff', w: 2.3, speed: 500 }); h.strokesOf(el, KB.arrowHead(q[0][0], q[0][1], q[1][0], q[1][1], el.seed + i, 10), { color: '#ffffff', w: 2.3, speed: 500 }); if (down) y += 58; else x -= ws[i] + 54;
+    }); el.solid = true; el.bbox = [p.x - w / 2, p.y - hh / 2, w, hh]; return { el: el };
+  };
+  var grd = X.grid;
+  X.grid = function (a, h) { if (a.x != null) return grd(a, h); var w = a.cols.reduce(function (p, c) { return p + c; }, 0), k = Math.min(1, 440 / w), cols = a.cols.map(function (c) { return c * k; }), rh = n(a.rh, 36); w *= k; var p = room(h, a, w, rh * a.rows.length, 5, 'the table'); return p ? grd(Object.assign({}, a, { cols: cols, rh: rh, x: p.x + w / 2, y: p.y - rh * a.rows.length / 2 }), h) : null; };
+  X.tick = function (a, h) {                                             // right! the check mark goes where there is room beside the words
+    var b = boxOf(h, a.of), g, el, p = null, q0; if (!b) return null; g = grid(space(h), 0, [a.of]); el = h.mkEl(Object.assign({ color: 'green' }, a), 'mark', 'k'); var y = b[1] + b[3] / 2;
+    [[b[0] - 34, y], [b[0] + b[2] + 34, y], [b[0] + b[2] / 2, b[1] + b[3] + 28], [b[0] + b[2] / 2, b[1] - 28], [b[0] - 60, y], [b[0] + b[2] + 60, y]].some(function (q) { return free(g, q[0], q[1], 44, 40, 0) && (p = q); }); if (!p) { q0 = find(h, { near: a.of, tilt: 0 }, 42, 38, el.seed); p = q0 && [q0.x, q0.y] || [b[0] - 30, y]; }
+    h.strokesOf(el, [KB.wobble([[p[0] - 19, p[1] + 1], [p[0] - 6, p[1] + 16], [p[0] + 20, p[1] - 18]], el.seed, .5, 4)], { color: el.color, w: 4.6 }); return { el: el, noBox: true };
   };
   X.zoom = function (a, h) { var b = boxOf(h, a.of); return b ? { act: { type: 'zoom', box: b.slice(), natural: .9 } } : null; };
   /* the pen glides over a thing while it is spoken about, without writing: under the words, once around a drawing */
