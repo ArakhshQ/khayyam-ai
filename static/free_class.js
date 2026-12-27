@@ -52,7 +52,7 @@
         }
         if (T.voice == null) { T.voice = performance.now() - T.t0; times(); }
         cap(say);
-        var n = board.lesson.scenes.length, sc = { say: say, do: it.beat.do || [] }; if (it.beat.clear) sc.clear = true;
+        var n = board.lesson.scenes.length, sc = { say: say, do: it.beat.do || [] }; if (it.beat.clear && board.world.length + board.anims.length) sc.clear = true;
         board.atEnd = false; board.setTimeline(n, [sc]); it.at = n; board.gotoScene(n, true);
       });
     });

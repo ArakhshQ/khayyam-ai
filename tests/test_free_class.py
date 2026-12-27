@@ -28,6 +28,7 @@ def ask(k,q='س',**kw):
     r=c.post('/api/free/ask',json=dict(cls=k,q=q,**kw)); return r.status_code,[json.loads(l) for l in r.text.splitlines() if l.startswith('{')] if r.status_code==200 else r.json
 k=cls(); s,o=ask(k); b=[x for x in o if x['type']=='beat']
 chk('example answer: every beat and every drawing survives the checker',s==200 and len(b)==len(F.EXAMPLE) and [len(x['beat']['do']) for x in b]==[len(x['do']) for x in F.EXAMPLE],o)
+chk('a later sentence circles what an earlier one wrote',[x for x in b[4]['beat']['do'] if x['op']=='mark'][0]['target']=='f3_f',b[4])
 chk('no voice key: 404',c.get('/api/free/voice/%s/0'%k).status_code==404)
 s,o=ask(k,shown=2); chk('interrupted after 2: goes on from there',[x['i'] for x in o if x['type']=='beat'][0]==2,o)
 chk('an older page is refused',ask('old')[0]==409)
@@ -50,7 +51,7 @@ os.environ['FREE_USER_DAILY_ASKS']='2'; chk('daily question limit',ask(k)[0]==42
 def boom(*a):
     raise F.FreeError('limit','429'); yield
 os.environ['FREE_USER_DAILY_ASKS']='99'; F.brain_stream=boom; chk('Google limit is told plainly',ask(k)[1]==[{'type':'error','code':'limit'}])
-tried=[]
+tried=[]; F.BUSY.clear()
 def busy(model,system,prompt,key,wait=0):
     tried.append(model)
     if len(tried)<3: raise F.FreeError('busy','503')
@@ -59,11 +60,12 @@ F.brain_stream=busy; o=ask(k,model=F.BRAINS[1])[1]
 chk('overloaded model: the next free one answers',tried==[F.BRAINS[1],F.BRAINS[0],F.SPARES[0]] and o[0]['model']==F.SPARES[0] and o[0]['type']=='beat',(tried,o))
 def half(model,system,prompt,key,wait=0):
     tried.append(model); yield '{"say":"نیم جواب"}'; raise F.FreeError('busy','cut')
-tried.clear(); F.brain_stream=half; o=ask(k)[1]; chk('cut off in the middle: no second model starts over',len(tried)==1 and [x['type'] for x in o]==['beat','error'],(tried,o))
+tried.clear(); F.BUSY.clear(); F.brain_stream=half; o=ask(k)[1]; chk('cut off in the middle: no second model starts over',len(tried)==1 and [x['type'] for x in o]==['beat','error'],(tried,o))
 def nokey(model,*a):
     tried.append(model); raise F.FreeError('key','403'); yield
 tried.clear(); F.brain_stream=nokey; o=ask(k)[1]; chk('a refused key is told at once',len(tried)==1 and o[0]['code']=='key',(tried,o))
 import shutil,glob
 for f in glob.glob(os.path.join(A.app.instance_path,'free-voice','*.mp3')):
     if open(f,'rb').read()==b'mp3': os.remove(f)
+tried.clear(); F.BUSY.clear(); F.BUSY[F.BRAINS[0]]=9e12; F.brain_stream=busy; tried+=['','']; ask(k); chk('a model that was just overloaded is not asked first',tried[2]==F.BRAINS[1],tried)
 print('FAILS',fails)

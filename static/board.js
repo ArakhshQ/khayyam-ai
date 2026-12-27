@@ -16,7 +16,7 @@
     this.lesson = null; this.model = null; this.profile = null;
     this.sceneIdx = 0; this.st = 0; this.clock = 0; this.run = [];
     this.world = []; this.anims = []; this.ghosts = []; this.particles = []; this.fxs = []; this.ptr = null;
-    this.stack = [];
+    this.stack = []; this.wets = []; this.hand = null; this.penCol = '';
     this.live = false; this.atEnd = false; this.askDone = {}; this.waitingAsk = -1;
     this.last = 0; this.raf = 0; this.animDirty = false; this.fxBusy = false;
     this.grains = {};
@@ -190,8 +190,114 @@
     it._r = { S: S, canvas: c, ox: minX - pad, oy: minY - pad, pad: pad };
     return it._r;
   };
+  /* ───────── handwriting: the path of a pen through the letters ─────────
+     The words keep their font. From the finished word we find the middle line of every letter (thinning), put the pieces in the order a
+     hand writes them (Dari from the right, formulas from the left, the dots after their letter) and let the ink appear along that path. */
+  P.trace = function (it) {
+    if (it._tr && it._tr.S === this.S) return it._tr.none ? null : it._tr;
+    it._tr = { S: this.S, none: true };
+    if (it.bg) return null;
+    var rs = this.raster(it), k = Math.min(1, 34 / (it.size * this.S)), w = Math.ceil(rs.canvas.width * k) + 2, h = Math.ceil(rs.canvas.height * k) + 2;
+    if (w * h > 600000) return null;
+    var c = document.createElement('canvas'); c.width = w; c.height = h;
+    var x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.drawImage(rs.canvas, 1, 1, rs.canvas.width * k, rs.canvas.height * k);
+    var d; try { d = x.getImageData(0, 0, w, h).data; } catch (e) { return null; }
+    var n = w * h, ink = new Uint8Array(n), dist = new Float32Array(n), i, j, X, Y;
+    for (Y = 1; Y < h - 1; Y++) for (X = 1; X < w - 1; X++) { i = Y * w + X; if (d[i * 4 + 3] > 90) ink[i] = 1; }
+    // how far each point is from the edge of the ink = half the width of the line there
+    for (i = w; i < n - w; i++) if (ink[i]) dist[i] = Math.min(dist[i - 1] + 1, dist[i - w] + 1, dist[i - w - 1] + 1.4, dist[i - w + 1] + 1.4);
+    for (i = n - w - 1; i >= w; i--) if (ink[i]) dist[i] = Math.min(dist[i], dist[i + 1] + 1, dist[i + w] + 1, dist[i + w + 1] + 1.4, dist[i + w - 1] + 1.4);
+    // thinning (Zhang-Suen)
+    var sk = ink.slice(), live = [], N = [-w, -w + 1, 1, w + 1, w, w - 1, -1, -w - 1], changed = true, guard = 0;
+    for (i = 0; i < n; i++) if (sk[i]) live.push(i);
+    if (!live.length) return null;
+    while (changed && guard++ < 60) {
+      changed = false;
+      for (var pass = 0; pass < 2; pass++) {
+        var del = [], keep = [];
+        for (j = 0; j < live.length; j++) {
+          i = live[j]; var B = 0, A = 0, prev = sk[i + N[7]];
+          for (var q = 0; q < 8; q++) { var v = sk[i + N[q]]; B += v; if (!prev && v) A++; prev = v; }
+          var p2 = sk[i - w], p4 = sk[i + 1], p6 = sk[i + w], p8 = sk[i - 1];
+          if (B >= 2 && B <= 6 && A === 1 && (pass ? !(p2 && p4 && p8) && !(p2 && p6 && p8) : !(p2 && p4 && p6) && !(p4 && p6 && p8))) del.push(i); else keep.push(i);
+        }
+        if (del.length) { changed = true; for (j = 0; j < del.length; j++) sk[del[j]] = 0; live = keep; }
+      }
+    }
+    // the separate pieces: letters that hang together, and dots
+    var seen = new Uint8Array(n), comps = [], rtl0 = it.mode === 'text', unit = it.size * this.S * k;
+    for (j = 0; j < live.length; j++) {
+      if (seen[live[j]]) continue;
+      var st = [live[j]], px = [], x0 = 1e9, x1 = -1, y0 = 1e9, y1 = -1; seen[live[j]] = 1;
+      while (st.length) {
+        i = st.pop(); px.push(i); X = i % w; Y = (i / w) | 0; x0 = Math.min(x0, X); x1 = Math.max(x1, X); y0 = Math.min(y0, Y); y1 = Math.max(y1, Y);
+        for (q = 0; q < 8; q++) { var m = i + N[q]; if (sk[m] && !seen[m]) { seen[m] = 1; st.push(m); } }
+      }
+      comps.push({ px: px, x0: x0, x1: x1, y0: y0, y1: y1, big: Math.max(x1 - x0, y1 - y0) > unit * .26, line: 0, rtl: false, dots: [] });
+    }
+    comps.forEach(function (o) {
+      if (!rtl0) return;
+      var my = ((o.y0 + o.y1) / 2 - 1) / k / rs.S + rs.oy;
+      it.lines.forEach(function (l, li) { if (my >= l.y) o.line = li; });
+      o.rtl = !!(it.lines[o.line] && it.lines[o.line].rtl);
+    });
+    var order = function (a, b) { return a.line - b.line || (a.rtl ? b.x1 - a.x1 : a.x0 - b.x0); };
+    var mains = comps.filter(function (o) { return o.big; }).sort(order), alone = [];
+    comps.forEach(function (o) {
+      if (o.big) return;
+      var best = null, bd = unit * .5;
+      mains.forEach(function (g) { if (g.line !== o.line) return; var mx = (o.x0 + o.x1) / 2, dx = Math.max(0, g.x0 - mx, mx - g.x1) + Math.abs((g.x0 + g.x1) / 2 - mx) * .1; if (dx < bd) { bd = dx; best = g; } });
+      if (best) best.dots.push(o); else alone.push(o);
+    });
+    var seq = []; mains.concat(alone).sort(order).forEach(function (g) { seq.push(g); g.dots.sort(order).forEach(function (o) { seq.push(o); }); });
+    // walk through each piece: straight on where possible, side branches afterwards
+    var path = [], cum = [0], used = new Uint8Array(n);
+    var add = function (i, jump) {
+      var P1 = { x: i % w, y: (i / w) | 0, r: dist[i], jump: jump }, L = path[path.length - 1];
+      if (L) { var dd = Math.hypot(P1.x - L.x, P1.y - L.y); cum.push(cum[cum.length - 1] + (jump ? Math.min(unit * .5, dd * .3 + unit * .05) : dd)); }
+      path.push(P1);
+    };
+    seq.forEach(function (o) {
+      var s = o.px[0], bs = -1e9;
+      o.px.forEach(function (i) {
+        var deg = 0; for (var q = 0; q < 8; q++) deg += sk[i + N[q]];
+        var X = i % w, Y = (i / w) | 0, sc = (o.rtl ? X : -X) + (deg <= 1 ? unit * .3 : 0) - Y * .35; if (sc > bs) { bs = sc; s = i; }
+      });
+      var stack = [s], cur = s, dir = [0, 0]; used[s] = 1; add(s, true);
+      while (stack.length) {
+        var nx = -1, nb = -1e9;
+        for (var q = 0; q < 8; q++) { var m = cur + N[q]; if (!sk[m] || used[m]) continue; var ex = (m % w) - (cur % w), ey = ((m / w) | 0) - ((cur / w) | 0), sc = (ex * dir[0] + ey * dir[1]) / Math.hypot(ex, ey); if (sc > nb) { nb = sc; nx = m; } }
+        if (nx < 0) { cur = stack.pop(); dir = [0, 0]; continue; }
+        var last = path[path.length - 1], far = Math.abs((nx % w) - last.x) > 1 || Math.abs(((nx / w) | 0) - last.y) > 1;
+        used[nx] = 1; dir = [dir[0] * .6 + (nx % w) - (cur % w), dir[1] * .6 + ((nx / w) | 0) - ((cur / w) | 0)]; stack.push(nx); cur = nx; add(nx, far);
+      }
+    });
+    if (path.length < 2) return null;
+    var mask = document.createElement('canvas'), wet = document.createElement('canvas'); mask.width = wet.width = rs.canvas.width; mask.height = wet.height = rs.canvas.height;
+    return (it._tr = { S: this.S, k: k, path: path, cum: cum, len: cum[cum.length - 1], at: -1, mask: mask, wet: wet });
+  };
+  // the words as far as the pen has come. They lie on the top canvas until they are finished; then the whole word goes to the board.
+  P.writeAlong = function (it, tr, p) {
+    var rs = it._r, L = p * tr.len, m = tr.mask.getContext('2d'), i = tr.at, pts = tr.path, k = tr.k, S = this.S;
+    if (i >= 0 && tr.cum[i] > L) { m.clearRect(0, 0, tr.mask.width, tr.mask.height); i = -1; }
+    m.fillStyle = m.strokeStyle = '#000'; m.lineCap = 'round';
+    while (i + 1 < pts.length && tr.cum[i + 1] <= L) {
+      i++; var a = pts[i], b = pts[i - 1], r = (a.r * 1.45 + 1.3) / k, ax = (a.x - .5) / k, ay = (a.y - .5) / k;
+      if (b && !a.jump) { m.lineWidth = 2 * r; m.beginPath(); m.moveTo((b.x - .5) / k, (b.y - .5) / k); m.lineTo(ax, ay); m.stroke(); }
+      else { m.beginPath(); m.arc(ax, ay, r, 0, TAU); m.fill(); }
+    }
+    tr.at = i;
+    var g = tr.wet.getContext('2d'); g.globalCompositeOperation = 'copy'; g.drawImage(tr.mask, 0, 0); g.globalCompositeOperation = 'source-in'; g.drawImage(rs.canvas, 0, 0);
+    this.wets.push({ c: tr.wet, x: Math.round(rs.ox * S), y: Math.round(rs.oy * S) });
+    var u = pts[Math.max(0, i)], v = pts[Math.min(pts.length - 1, i + 1)], c0 = tr.cum[Math.max(0, i)], c1 = tr.cum[Math.min(pts.length - 1, i + 1)], f = c1 > c0 ? KB.clamp((L - c0) / (c1 - c0), 0, 1) : 0;
+    var pen = [((u.x + (v.x - u.x) * f - .5) / k) / S + rs.ox, ((u.y + (v.y - u.y) * f - .5) / k) / S + rs.oy];
+    pen.up = v.jump ? Math.sin(f * Math.PI) : 0;
+    return pen;
+  };
   // blit the newly revealed part of a sprite. Returns pen position (logical) or null.
   P.revealSprite = function (ctx, it, st, p) {
+    var tr = p < 1 && !st.lr && !st.m ? this.trace(it) : null;
+    if (tr) return this.writeAlong(it, tr, p);
     var rs = this.raster(it), S = this.S, pad = rs.pad, pen = null;
     ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
     var blit = function (lo, hi, top, bottom) {          // logical x range and y range
@@ -295,19 +401,39 @@
 
   /* ───────── fx: marker tip, eraser, pointer ───────── */
   P.dust = function () { };            // a marker leaves no dust (kept so older callers still work)
+  /* The teacher's marker. It follows the ink exactly while writing, glides (lifted) to the next place, and leaves when nothing is written. */
+  P.drawMarker = function (c, dt) {
+    var t = this.playing ? this.pen : null, h = this.hand;
+    if (t) {
+      if (!h) h = this.hand = { x: t[0] + 90, y: t[1] + 90, up: 1, a: 0, rest: 0, col: this.penCol };
+      var dx = t[0] - h.x, dy = t[1] - h.y, far = Math.hypot(dx, dy), q = far < 26 ? 1 : Math.min(1, dt * 13);
+      h.x += dx * q; h.y += dy * q; h.up += (Math.max(t.up || 0, KB.clamp((far - 20) / 90, 0, 1)) - h.up) * Math.min(1, dt * 22);
+      h.a = Math.min(1, h.a + dt * 6); h.rest = 0; h.col = this.penCol || h.col;
+    } else if (h) {
+      h.rest += dt; h.up += (1 - h.up) * Math.min(1, dt * 8);
+      if (h.rest > .7) h.a -= dt * 3;
+      if (h.a <= 0) { this.hand = null; return false; }
+    }
+    if (!h) return false;
+    var z = this.profile && this.model ? KB.clamp(this.model.W / 1100, .7, 1.1) : 1, up = h.up * 13;
+    c.save(); c.globalAlpha = h.a;
+    c.save(); c.translate(h.x + 5 + up * .9, h.y + 5 + up * .9); c.rotate(-.72); c.scale(z, z); c.fillStyle = 'rgba(31,42,55,' + (.13 - h.up * .05) + ')'; c.beginPath(); c.ellipse(1, 62, 9, 60, 0, 0, TAU); c.fill(); c.restore();
+    c.translate(h.x, h.y - up); c.rotate(-.62); c.scale(z, z);
+    c.fillStyle = h.col || '#1f2a37'; c.beginPath(); c.moveTo(-1.6, 0); c.lineTo(1.6, 0); c.lineTo(4, 11); c.lineTo(-4, 11); c.closePath(); c.fill();                      // felt tip
+    c.fillStyle = '#2b333c'; c.beginPath(); c.moveTo(-4.500, 10); c.lineTo(4.500, 10); c.lineTo(8, 27); c.lineTo(-8, 27); c.closePath(); c.fill();                          // holder
+    var g = c.createLinearGradient(-9, 0, 9, 0); g.addColorStop(0, '#d5dade'); g.addColorStop(.35, '#ffffff'); g.addColorStop(1, '#b9c1c8');
+    c.fillStyle = g; c.fillRect(-8.500, 27, 17, 78);                                                                                                                      // white body
+    c.fillStyle = h.col || '#1f2a37'; c.fillRect(-8.500, 40, 17, 9); c.beginPath(); c.moveTo(-8.500, 105); c.lineTo(8.500, 105); c.lineTo(7, 122); c.quadraticCurveTo(0, 127, -7, 122); c.closePath(); c.fill();   // band, end cap
+    c.restore();
+    return true;
+  };
   P.drawFx = function (dt) {
     var c = this.cx.fx, S = this.S, any = false;
     c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, this.pxW, this.pxH);
     c.setTransform(S, 0, 0, S, 0, 0);
-    if (this.pen && this.playing) {
-      // the marker's tip: a small soft shadow and a dark nib where the ink is going down
-      var px = this.pen[0], py = this.pen[1];
-      var g = c.createRadialGradient(px, py, 0, px, py, 12);
-      g.addColorStop(0, 'rgba(31,42,55,.18)'); g.addColorStop(1, 'rgba(31,42,55,0)');
-      c.fillStyle = g; c.beginPath(); c.arc(px, py, 12, 0, TAU); c.fill();
-      c.fillStyle = 'rgba(31,42,55,.75)'; c.beginPath(); c.arc(px, py, 2.6, 0, TAU); c.fill();
-      any = true;
-    }
+    this.wets.forEach(function (o) { c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(o.c, o.x, o.y); any = true; });
+    c.setTransform(S, 0, 0, S, 0, 0);
+    if (this.drawMarker(c, dt)) any = true;
     var live = [];
     for (var i = 0; i < this.particles.length; i++) {
       var p = this.particles[i]; p.age += dt; if (p.age >= p.life) continue;
@@ -485,7 +611,7 @@
       if (rr.state === 1) { if (sc.acts[j].type === 'draw') this.finishEl(rr.entry); else if (sc.acts[j].type === 'erase') this.finishErase(sc.acts[j], rr); }
       rr.state = 2;
     }
-    this.st = sc.dur; this.sceneEnded = true; this.pen = null;
+    this.st = sc.dur; this.sceneEnded = true; this.pen = null; this.wets = []; this.hand = null; this.drawFx(0);
   };
   P.redrawAll = function () {
     var ctxs = this.cx;
@@ -503,7 +629,7 @@
     i = KB.clamp(i, 0, this.model.scenes.length - 1);
     var ink = this.cx.ink, fx = this.cx.fx, an = this.cx.anim;
     [ink, fx, an].forEach(function (c) { c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, c.canvas.width, c.canvas.height); });
-    this.world = []; this.anims = []; this.fxs = []; this.particles = []; this.pen = null; this.ghosts = []; if (!this.live) this.ptr = null; this.paintBg();
+    this.world = []; this.anims = []; this.fxs = []; this.particles = []; this.pen = null; this.wets = []; this.ghosts = []; if (!this.live) this.ptr = null; this.paintBg();
     var alive = [], liveAnims = [], self = this;
     for (var s = 0; s < i; s++) {
       this.model.scenes[s].acts.forEach(function (a) {
@@ -683,13 +809,13 @@
     var m = this.model;
     if (this.playing && m) {
       dt *= this.speed; this.clock += dt; this.st += dt;
-      var sc = m.scenes[this.sceneIdx], pen = null, self = this;
+      var sc = m.scenes[this.sceneIdx], pen = null, self = this; this.wets = [];
       for (var i = 0; i < sc.acts.length; i++) {
         var a = sc.acts[i], r = this.run[i];
         if (r.state === 0 && this.st >= a.start) this.beginAct(a, r);
         if (r.state === 1) {
           var p = KB.clamp((this.st - a.start) / a.dur, 0, 1);
-          if (a.type === 'draw') { var pp = this.drawEl(r.entry, p * a.el.dur, false); if (pp) pen = pp; if (p >= 1) { this.finishEl(r.entry); r.state = 2; } }
+          if (a.type === 'draw') { var pp = this.drawEl(r.entry, p * a.el.dur, false); if (pp) { pen = pp; this.penCol = a.el.color; } if (p >= 1) { this.finishEl(r.entry); r.state = 2; } }
           else if (a.type === 'erase') { if (p >= 1) { this.finishErase(a, r); r.state = 2; } }
           else if (p >= 1) r.state = 2;
         }
