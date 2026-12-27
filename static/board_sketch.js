@@ -72,10 +72,11 @@
     }
     plan.parts.forEach(function (P) {
       var small = Math.min(P.bbox[2], P.bbox[3]) < 11, col = P.fill ? pencil(base(P.fill)) : CREAM, clear = P.fill && /^rgba/.test(typeof P.fill === 'string' ? P.fill : P.fill.c[0]);
+      if (P.t === 'm') { out.push({ mask: P.polys.map(function (p) { return p.map(warp); }), at: len }); return; }                    // hides what is behind, its line is drawn on its own
       if (P.t === 'b') {
         if (!clear) out.push({ mask: P.polys.map(function (p) { return p.map(warp); }), at: len });            // what is in front hides what is behind
         var line = hex(mix(col, CREAM, .3)); contour(P.polys, line, (small ? 1.8 : 2.7) * big, true);
-        if (small && P.bbox[2] * P.bbox[3] > 30) scribble(P.polys, hex(col), 3, -.7, .6); else if (!clear) shadeIn(P, hex(col));
+        if (small && P.bbox[2] * P.bbox[3] > 30) scribble(P.polys, hex(col), 3, -.7, .6); else if (!clear && !P.n) shadeIn(P, hex(col));
       } else if (P.t === 'f') {
         if (P.alpha < 1) { if (P.bbox[3] < P.bbox[2] * .25 && P.alpha < .5) scribble(P.polys, '#6f9c8a', 4, .03, .5, 1.6); return; }      // the shadow on the ground; shine and tints are left out
         if (small && P.bbox[2] < 7 * big) { var o = [P.bbox[0] + P.bbox[2] / 2, P.bbox[1] + P.bbox[3] / 2]; stroke([[o[0] - 1.2, o[1] - 1], [o[0] + 1.2, o[1] + 1], [o[0] - .8, o[1] + 1.2], [o[0] + 1.4, o[1] - .8]], hex(lum(col) < .75 ? mix(col, CREAM, .5) : col), 2.6 * big, 1); return; }

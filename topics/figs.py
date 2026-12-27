@@ -16,8 +16,29 @@ def _circ(x, y, r, c='white', a=0, b=360, ry=None):
     return ['p', [[round(x + r * math.cos(math.radians(a + (b - a) * i / n)), 1), round(y + (ry or r) * math.sin(math.radians(a + (b - a) * i / n)), 1)] for i in range(n + 1)], c]
 
 
+def _func(f):
+    if not re.fullmatch(r'(?:sin|cos|tan|sqrt|exp|log|pi|x|\d{1,4}(?:\.\d+)?|[-+*/() ])+', f) or '***' in f or re.search(r'\*\*\s*\(?\s*(?:\d{2,}|.*\*\*)', f):
+        raise ValueError('not a plain function of x: ' + f)          # these files may be written by others: nothing but arithmetic
+    return lambda x: eval(f, {'__builtins__': {}}, dict(SAFE, x=x))
+
+
+def _hatch(poly, c, gap=9, ang=-50, w=1.1):
+    """Shading: one thin line to and fro inside a shape"""
+    co, si, out = math.cos(math.radians(ang)), math.sin(math.radians(ang)), []
+    o = [-x * si + y * co for x, y in poly]
+    v = min(o) + gap * .6
+    while v < max(o):
+        t = sorted((poly[i][0] + (poly[(i + 1) % len(poly)][0] - poly[i][0]) * k) * co + (poly[i][1] + (poly[(i + 1) % len(poly)][1] - poly[i][1]) * k) * si
+                   for i in range(len(poly)) for a, b in [(o[i] - v, o[(i + 1) % len(poly)] - v)] if (a < 0) != (b < 0) for k in [a / (a - b)])
+        for a, b in zip(t[::2], t[1::2]):
+            if b - a > 5:
+                out.append(['p', [[round(q * co - v * si, 1), round(q * si + v * co, 1)] for q in (a + 2, b - 2)], c, w])
+        v += gap
+    return out
+
+
 def plot(rng, *what):
-    """plot -4,4,-2,8 x*x-1 dot:2,3,A dot:..      a graph with its axes; a second function gets another colour;
+    """plot -4,4,-2,8 x*x-1 dot:2,3,A area:x*x@1,3 tan:x*x@1      a graph with its axes; a second function gets another colour;
     xy:V,I  the names of the axes"""
     x0, x1, y0, y1 = map(float, rng.split(','))
     w, h = 340, 270
@@ -42,6 +63,17 @@ def plot(rng, *what):
             a = t[4:].split(',')
             x, y = X(float(a[0])), Y(float(a[1]))
             art += [_circ(x, y, 3, 'orange'), _circ(x, y, 1.5, 'orange')] + ([['t', x + 16, y - 13, a[2], 'orange', 18]] if len(a) > 2 else [])
+        elif t.startswith('area:') or t.startswith('tan:'):             # area:x*x@1,3 the surface under it;  tan:x*x@1 the tangent there
+            f, at = t.split(':', 1)[1].split('@')
+            g = _func(f)
+            if t[0] == 'a':
+                lo, hi = map(float, at.split(','))
+                art += _hatch([[X(lo), Y(0)]] + [[X(lo + (hi - lo) * i / 30), Y(min(y1, max(y0, g(lo + (hi - lo) * i / 30))))] for i in range(31)] + [[X(hi), Y(0)]], 'blue') + [['p', [[X(v), Y(0)], [X(v), Y(g(v))]], 'blue'] for v in (lo, hi)]
+            else:
+                v = float(at)
+                m, run = (g(v + 1e-4) - g(v - 1e-4)) / 2e-4, [x0 + (x1 - x0) * i / 60 for i in range(61)]
+                run = [[X(x), Y(g(v) + m * (x - v))] for x in run if y0 <= g(v) + m * (x - v) <= y1]
+                art += [['p', [run[0], run[-1]], 'pink'], _circ(X(v), Y(g(v)), 3, 'orange')]
         elif t.startswith('up:'):
             a = [float(v) for v in t[3:].split(',')]
             art.append(['p', [[X(a[0]), Y(a[1])], [X(a[0]), Y(a[2])]], 'pink'])
@@ -50,12 +82,11 @@ def plot(rng, *what):
             f, lo, hi = (t.split('@') + [None])[0], x0, x1
             if '@' in t:
                 lo, hi = map(float, t.split('@')[1].split(','))
-            if not re.fullmatch(r'(?:sin|cos|tan|sqrt|exp|log|pi|x|\d{1,4}(?:\.\d+)?|[-+*/() ])+', f) or '***' in f or re.search(r'\*\*\s*\(?\s*(?:\d{2,}|.*\*\*)', f):
-                raise ValueError('not a plain function of x: ' + f)          # these files may be written by others: nothing but arithmetic
+            g = _func(f)
             for i in range(91):
                 x = lo + (hi - lo) * i / 90
                 try:
-                    y = eval(f, {'__builtins__': {}}, dict(SAFE, x=x))
+                    y = g(x)
                 except (ZeroDivisionError, ValueError):
                     y = 1e9
                 if y0 <= y <= y1:
@@ -190,3 +221,18 @@ def scale(lo, hi, *marks):
         v, _, t = m.partition(':')
         art += [['p', [[X(float(v)), 32], [X(float(v)), 48]], 'orange'], ['t', X(float(v)), 18, _fa(float(v)), 'yellow', 18], ['t', X(float(v)), 64, t, 'white', 17]]
     return dict(w=w, h=80, art=[a for a in art if a[0] != 't' or a[3]])
+
+
+def draw(name, args):
+    """The one door for written topics: only the public figures, by name"""
+    f = globals().get(name)
+    if name.startswith('_') or name == 'draw' or getattr(f, '__module__', '') not in (__name__, 'topics.figs_more', 'topics.figs_live') or not callable(f):
+        raise ValueError('there is no figure «%s»' % name)
+    r = f(*args)
+    if r['w'] > 520 or r['h'] > 430:
+        raise ValueError('figure too large')
+    return r
+
+
+from .figs_more import *  # noqa: E402,F401,F403
+from .figs_live import *  # noqa: E402,F401,F403

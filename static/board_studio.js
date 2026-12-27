@@ -35,7 +35,7 @@
   };
   X.pic = function (a, h) {                                             // x: left edge, y: the ground it stands on, w: width
     var name = KB.artName(a.art), v = name && (KB.ART[name].vb || [0, 0, 100, KB.ART[name].h || 100]); if (!v) return null;
-    var w = n(a.w, 120), hh = w * v[3] / v[2], el = h.mkEl(a, 'art', 'g'), plan = KB.artPlan(name, [n(a.x, 100), n(a.y, 400) - hh, w, hh], el.seed, !!a.flip);
+    var w = KB.picWidth ? KB.picWidth(a.art, n(a.w, 120)) : n(a.w, 120), hh = w * v[3] / v[2], el = h.mkEl(a, 'art', 'g'), plan = KB.artPlan(name, [n(a.x, 100), n(a.y, 400) - hh, w, hh], el.seed, !!a.flip);
     var d = KB.clamp(plan.dur * .42, 1, 2.3);
     el.items.push({ t: 'g', plan: plan, x: plan.x, y: plan.y, w: plan.w, h: plan.h, t0: 0, d: d }); el.dur = d; el.bbox = [plan.x, plan.y, plan.w, plan.h]; return { el: el };
   };

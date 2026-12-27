@@ -3,7 +3,7 @@
 import fs from 'node:fs'; import vm from 'node:vm';
 const root = new URL('../static/', import.meta.url), any = () => new Proxy(function () {}, { get: (t, k) => k === Symbol.toPrimitive ? () => 0 : k === 'length' ? 0 : any(), apply: () => any(), set: () => true });
 const w = { document: any(), performance, console, setTimeout, clearTimeout, requestAnimationFrame() {}, devicePixelRatio: 1, addEventListener() {}, navigator: {}, matchMedia: () => ({ matches: false, addEventListener() {} }) }; w.window = w; const cx = vm.createContext(w);
-for (const f of ['main', 'board_core', 'board_math', 'board_art', 'board_model', 'board', 'board_pics', 'board_studio', 'board_sketch', 'board_hand', 'board_space']) { try { vm.runInContext(fs.readFileSync(new URL(f + '.js', root), 'utf8'), cx, { filename: f }); } catch (e) { if (f !== 'main') throw e; } }
+for (const f of ['main', 'board_core', 'board_math', 'board_art', 'board_model', 'board', 'board_pics', 'board_people', 'board_things', 'board_studio', 'board_sketch', 'board_hand', 'board_space', 'board_motion']) { try { vm.runInContext(fs.readFileSync(new URL(f + '.js', root), 'utf8'), cx, { filename: f }); } catch (e) { if (f !== 'main') throw e; } }
 let aim = new Set(); const KB = w.KB, U = JSON.parse(fs.readFileSync(0, 'utf8')), only = process.argv[2]; let fails = 0, words = 0, slow = 0;
 const drawn = KB.onDrawn; let bad = [], uid = '';
 KB.onDrawn = (h, r) => {

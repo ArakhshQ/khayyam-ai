@@ -55,6 +55,8 @@
   };
   // punctuation inside a Dari line, x to the left
   var F = { '؟': ['4,50 14,62 26,50 15,32 14,16 / 14,1 15,3', 30], '،': ['11,0 7,1 6,7 2,14', 16], '؛': ['11,14 7,15 6,21 2,28 / 8,0 9,2', 16], '(': ['16,66 5,36 15,-8', 20], ')': ['4,66 15,36 5,-8', 20], '«': ['14,30 4,18 | 4,18 14,6 / 24,30 14,18 | 14,18 24,6', 28], '»': ['4,30 14,18 | 14,18 4,6 / 14,30 24,18 | 24,18 14,6', 28], '–': ['4,22 28,22', 32], '…': ['4,1 5,3 / 13,1 14,3 / 22,1 23,3', 28], '•': ['8,20 9,22', 18] };
+  // small numbers: below as in H₂O (0-9), above as in m³ (۰-۹)
+  '0123456789'.split('').forEach(function (c, i) { [['₀₁₂₃₄₅₆₇₈₉'[i], c, -13], ['⁰¹²³⁴⁵⁶⁷⁸⁹'[i], '۰۱۲۳۴۵۶۷۸۹'[i], 38]].forEach(function (q) { var g = E[q[1]]; if (g) E[q[0]] = [g[0].replace(/(-?[\d.]+),(-?[\d.]+)/g, function (_, x, y) { return Math.round(x * 5.4) / 10 + ',' + (Math.round(y * 5.4) / 10 + q[2]); }), g[1] * .54 + 3]; }); });
   var GAP = 27, memo = {};
   function got(key, s) { return memo[key] || (memo[key] = P(s)); }
 
@@ -95,7 +97,8 @@
       if (!r.math) { all.push(r); return all; }
       r.t.replace(/[\u200e\u200f]/g, '').split(/(\s*[←→]\s*|\s*[\u0621-\u065f\u066e-\u06ef\u06fa-\u06ff][\u0621-\u065f\u066e-\u06ef\u06fa-\u06ff\u200c ]*)/).forEach(function (t, k, P) {
         if (!t) return; if (k % 2) { all.push({ t: t }); return; }
-        var more = k + 1 < P.length || i + 1 < runs.length, m = /^(.*?[=≈<>])\s*$/.exec(t), nx = P[k + 1] || (runs[i + 1] || {}).t || ''; if (m && /^\s*[؟?]/.test(nx)) { all.push({ t: m[1].trim() + ' ?', math: true }); if (P[k + 1]) P[k + 1] = nx.replace(/^\s*[؟?]/, ''); else runs[i + 1] = { t: nx.replace(/^\s*[؟?]/, ''), math: runs[i + 1].math }; return; }
+        var more = k + 1 < P.length || i + 1 < runs.length, m = /^(.*?[=≈<>])\s*$/.exec(t), nx = P[k + 1] || (runs[i + 1] || {}).t || ''; if (m && m[1].trim().length > 1 && /^\s*[؟?]/.test(nx) && !/^\s*[؟?]\s*[\u0621-\u064a\u067e-\u06cc]/.test(P.slice(k + 1).join('') + runs.slice(i + 1).map(function (q) { return q.t; }).join(''))) { all.push({ t: m[1].trim() + ' ?', math: true }); if (P[k + 1]) P[k + 1] = nx.replace(/^\s*[؟?]/, ''); else runs[i + 1] = { t: nx.replace(/^\s*[؟?]/, ''), math: runs[i + 1].math }; return; }
+        var u = /^\s*[\u0621-\u064a\u067e-\u06cc]/.test(nx) && /^(.*?)(\s*[=≈]\s*)([−-]?[0-9۰-۹٫.]+|[؟?])\s*$/.exec(t); if (u && u[1].trim() && !/[=≈]/.test(u[1])) { all.push({ t: u[1].trim(), math: true }, { t: u[2] }, { t: u[3], math: true }); return; }      // «۲ m³ = ۲۰۰ لیتر»: the unit stays beside its number
         m = more && /^(.*?)(\s*[=≈<>×]\s*)$/.exec(t); if (m) { if (m[1].trim()) all.push({ t: m[1].trim(), math: true }); all.push({ t: m[2] }); return; }
         m = k + all.length && /^(\s*[=≈<>×]\s*)(.*)$/.exec(t); if (m) { all.push({ t: m[1] }); t = m[2]; } if (t.trim()) all.push({ t: t.trim(), math: true });
       }); return all;
@@ -104,7 +107,7 @@
       r.t.split(/( )/).reduce(function (all, t) { if (r.math) { if (!all.length) all.push(r.t.replace(/[\u200e\u200f]/g, '')); } else if (t) all.push(t); return all; }, []).forEach(function (t) {
         if (t === ' ') { x += GAP; return; }
         if (r.math) { var m = latin(t); parts.push({ x: x, w: m.w, st: m.strokes, ltr: true }); x += m.w; return; }
-        t.replace(/[\u200e\u200f]/g, '').split(/([0-9۰-۹٫.,:!+=×÷<>≈←→↔%٪\/A-Za-z-]+)/).reduce(function (o, q) { var m = /^(.*[^.:!])([.:!]+)$/.exec(q || ''); if (m && !A[q[0]]) o.push(m[1], m[2]); else o.push(q); return o; }, []).forEach(function (q) { if (!q) return; if (A[q[0]] || F[q[0]] || q[0] === '\u200c') { var g = word(q); parts.push({ x: x, w: g.w, st: g.strokes }); x += g.w; } else { var n = latin(q); parts.push({ x: x, w: n.w, st: n.strokes, ltr: true }); x += n.w; } });
+        t.replace(/[\u200e\u200f]/g, '').split(/([0-9۰-۹⁰¹²³⁴-⁹⁺⁻₀-₉٫.,:!+=×÷<>≈←→↔%٪\/A-Za-z-]+)/).reduce(function (o, q) { var m = /^(.*[^.:!])([.:!]+)$/.exec(q || ''); if (m && !A[q[0]]) o.push(m[1], m[2]); else o.push(q); return o; }, []).forEach(function (q) { if (!q) return; if (A[q[0]] || F[q[0]] || q[0] === '\u200c') { var g = word(q); parts.push({ x: x, w: g.w, st: g.strokes }); x += g.w; } else { var n = latin(q); parts.push({ x: x, w: n.w, st: n.strokes, ltr: true }); x += n.w; } });
       });
     });
     var out = []; parts.forEach(function (p) { p.st.forEach(function (st) { out.push(st.map(function (r) { return r.map(function (q) { return [p.ltr ? x - p.x - p.w + q[0] : x - p.x - q[0], q[1]]; }); })); }); }); return { w: x, strokes: out };

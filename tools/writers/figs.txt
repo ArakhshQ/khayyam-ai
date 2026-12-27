@@ -1,0 +1,81 @@
+plot#p -4,4,-2,8 x*x-1 dot:2,3,A xy:x,y | a graph: x from,to and y from,to, then functions of x in Python form (x*x, 2*x+1, sin(x), sqrt(x), exp(x), 1/x), points dot:x,y,name, names of the axes xy:
+plot -1,4,-1,9 x*x area:x*x@1,3 | the shaded surface under a curve (integral)
+plot -3,3,-2,8 x*x tan:x*x@1 | the tangent at x = 1 (derivative)
+line xy:زمان,حرارت 0,-10 2,0 5,0 9,100 13,100 a:2,ذوب | straight pieces between points (heating curve, distance and time); a:2,.. writes on the second piece
+tri a b c | a right triangle: height, base, long side; then: right θ for the angle
+triangle 50 60 A:۵۰° B:۶۰° C:؟ c:c | any triangle true to its angles (left, right); A B C name the angles, a b c the sides opposite to them
+parallel 60 | two parallel lines cut by a third, angles numbered ۱ to ۸ (or your own eight names)
+poly 6 a:a angle:۱۲۰° | regular polygon with n sides
+circle radius:r chord:وتر tangent:مماس center:O | parts of a circle, only those you name; also diameter:d
+circle sector:60 | a sector
+circle inscribed:35 | inscribed and central angle
+shape rect طول عرض | rectangle; also: shape circle r ; shape angle 60
+solid cube a:a | a 3D body, seen from any side: cube box cylinder cone sphere half prism3 prism6 pyramid3 pyramid4. Hidden edges are broken lines
+solid cone r:۳ h:۴ l:۵ rx:20 ry:28 | names of lines: r radius, h height, l slant, a b c edges, d diagonal. rx = how far we look from above, ry = turned, rz:90 = lying on its side
+solid box a:۵ b:۳ c:۲ | a box with its three edges
+net cube | a solid cut open and laid flat: cube, box, cylinder
+cubes 4 3 2 | small cubes: long, deep, high (volume)
+unit 35 | unit circle with sin and cos
+vectors 3,1 1,3 a b a+b | sum of two vectors
+hop -2 5 | number line with a jump: start, how far
+rows 3 4 | rows of things: multiplication
+frac 3 4 | 3 of 4 parts shaded; with bar at the end as a bar
+scale 0 14 0:تیزابی 7:خنثی 14:القلی | number line with marks
+balance x+۳ ۷ | scales: both sides of an equation
+pie آب:70 خاک:20 هوا:10 | pie chart
+bars علی:4 زهرا:7 | bar chart (digits 0-9)
+hist 0:3 10:7 20:5 30:0 | histogram: beginning of the class : how many, the last one closes it
+scatter 1,2 2,3 3,5 4,4.5 xy:ساعت,نمره fit:1 | points with the best line
+boxplot 2 5 7 10 14 | least, quartile, median, quartile, greatest
+venn A B ۱،۲ ۳ ۴،۵ | two sets; without the last three the common part is shaded
+ptree شیر 1/2 خط 1/2 | tree of chances, two steps (a 1 at the end: one step)
+clock 3 30 | a clock
+forces up:N down:W right:F*2 left:f | a body with its forces, only those you name; *2 = twice as long; on:.. writes on the body
+incline 30 N W f | a body on a slope
+pulley fixed | also: pulley movable
+projectile 45 | path of a thrown ball with the parts of its speed
+lens convex 2.5 | lens convex or concave; the thing stands 2.5 focal lengths away, the image is calculated
+mirror 35 | reflection
+refraction 50 1.33 هوا آب | angle, n of the lower to the upper, names; the second angle is calculated (0.67: total reflection)
+wave plain | a wave with A and λ; also: wave fast
+spectrum | electromagnetic waves
+field plus | electric field: plus minus dipole same plates; magnetic: field magnet
+circuit one | also: open, series, parallel
+transformer ۲۲۰_V ۱۲_V 10 4 | two coils on an iron core
+orbit آفتاب زمین 0.4 | an orbit with the pull and the speed
+solar | the eight planets in order
+levels n=1:-13.6 n=2:-3.4 n=3:-1.5 jump:3,2 | steps of energy and a jump with light
+atom Na 2 8 1 | an atom: name, electrons per shell
+bond H Cl 1 δ+ δ- | a shared pair: two atoms, number of pairs, charges
+mol h2o | a molecule: h2 o2 n2 hcl h2o co2 nh3 ch4 c2h6 c2h4 c2h2 c2h5oh ch3cooh h2so4 c6h6
+mol O:0,0 H:-1,.7 H:1,.7 1-2 1-3 | your own molecule: atoms with places, then bonds - = # between the numbers
+lattice Na+ Cl- | ions in a crystal
+particles all | solid, liquid, gas as particles; or one of them
+reaction exo cat | energy along a reaction: exo or endo; cat = also with a catalyst
+galvanic Zn Cu | two half-cells
+orbital p | s, p or d
+dna | double helix
+membrane | cell membrane with a channel
+division mitosis | also: division meiosis
+pedigree Aa Aa f:AA m:Aa f:aa | parents and children: m son, f daughter; two small letters = shaded
+pyramid عقاب مار موش گندم | levels from the top down (food pyramid)
+cycle تبخیر ابر باران دریا | a circle of 3 to 6 steps
+layers پوسته جبه هستهٔ_بیرونی هستهٔ_درونی | layers from outside to inside (the earth)
+timeline 1900:الف 1950:ب 2000:پ | years in order
+push#p girl m:۵_kg a:۲_m/s² F:؟ | MOVES. A person pushes an empty box and really walks; the numbers of the example stand on the box and at the arrows. Any person; m a v F f, only those you name
+pull#p man m:۲۰_kg F:۵۰_N | MOVES. The same with a rope
+ride#r car v:۲۰_m/s m:۱۰۰۰_kg | MOVES. car bus truck bicycle horse airplane boat ball rocket ... drives with its numbers; also a: F: f: dir:left
+slide 30 m:۴_kg W:۴۰_N | MOVES. A box slides down a slope with its forces
+pendulum L:۱_m | MOVES. A pendulum swings; also m: deg:
+spring m:۲_kg x:۵_cm | MOVES. A weight on a spring; also k:
+fall g:۹٫۸ | MOVES. A stone falls, marks after equal times, the speed arrow grows
+throw 45 v:۲۰_m/s | MOVES. A ball flies its path with the two parts of its speed
+lift fixed m:۱۰_kg F:۱۰۰_N | MOVES. A pulley at work: fixed or movable
+gears 12 8 | MOVES. Two toothed wheels
+goround آفتاب زمین 0.4 arrows:1 | MOVES. A planet goes around; also moon, satellite, a stone on a rope
+runwave water | MOVES. A running wave (water or sound)
+current one | MOVES. The circuit with electrons on the way: one, series, parallel
+motion all | MOVES. Particles of solid, liquid, gas
+turn cube | MOVES. A solid turns: cube box cylinder cone prism3 prism6 pyramid3 pyramid4
+unitrun | MOVES. The unit circle turns, sin and cos change
+tangent -3,3,-2,8 x*x -2,2 | MOVES. The tangent slides along a curve

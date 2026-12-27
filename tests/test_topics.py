@@ -76,6 +76,7 @@ for uid, u in units.items():
                     if isinstance(t, str) and t.split('~')[0] not in ids: no(w, 'unknown name: %s' % t)
             for t in (o.get('m'), o.get('t')):
                 if t and arith(t) is False and o.get('color') != 'red': no(w, 'wrong arithmetic: ' + t)
+            if o['op'] == 'note' and re.search(r'[\\^_{}]', o['t']): no(w, 'formula signs in ordinary writing, use {=:..}: ' + o['t'])
             if o['op'] == 'note' and len(o['t']) > 44: no(w, 'too long for the board: ' + o['t'])
     for k in ('next', 'easier', 'example', 'why'):
         if u[k] and u[k] != 'practice' and u[k] not in units: no(w, '%s=%s does not exist' % (k, u[k]))

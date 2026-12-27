@@ -10,6 +10,8 @@
 
 Drawings: {y:text//English}  colours w y b g r p o   {y#id:..} a name   {p>id:..} with an arrow to it, {p>:..} to the last thing   {p<id:..} beside it
   {=:F = ma}  {=y#id:..}   {pic apple}  {pic apple#id 90}   {fig name args}   {tb:a; b / c; d}   {flow:a > b > c}
+  {p/:text} written at a slant, {y/20:text} with the degrees   {go box right 150} {swing id} {spin id} {shake id} {pulse id} {float id} it really moves
+  {zoom id} looks at it from near while the sentence lasts
   {X} {X id} wrong   {O} right (box)   {~} wavy ring   {_} wavy line under   {|} a line down the board   {tie a b text}   {circle id}   {wipe id}
 """
 import glob
@@ -19,7 +21,15 @@ import re
 from . import figs
 from .newton_lessons import B, C, Cross, E, Frame, P, Split, T, Tick, Tie, Wig, Wipe, glide, head
 
+_PERSON = re.compile('(girl|student|woman|doctor|teacher|boy|man|farmer)_')
 _COL = dict(w='white', y='yellow', b='blue', g='green', r='red', p='pink', o='orange')
+
+
+def _small(t):
+    """H_2O, m^۳ in ordinary writing: small numbers below and above"""
+    up, low = '⁰¹²³⁴⁵⁶⁷⁸⁹', '₀₁₂₃₄₅₆₇₈₉'
+    t = re.sub(r'\^\{?([0-9۰-۹]{0,2})([+−-]?)\}?', lambda m: ''.join(up[int(c)] for c in m[1]) + {'+': '⁺', '': ''}.get(m[2], '⁻'), t)
+    return re.sub(r'_\{?([0-9۰-۹]+)\}?', lambda m: ''.join(low[int(c)] for c in m[1]), t)
 
 
 def _tokens(line):
@@ -41,7 +51,7 @@ def _tokens(line):
 class Page:
     """What is on the board while a piece is written down."""
     def __init__(self):
-        self.last, self.n, self.shown, self.cut = None, 0, 0, False
+        self.last, self.n, self.shown, self.cut, self.kids = None, 0, 0, False, {}
 
     def name(self, id):
         self.n += 1
@@ -50,29 +60,34 @@ class Page:
 
     def op(self, s):
         """One drawing. May give two: the line down the board comes by itself before the first words beside a picture."""
-        m = re.match(r'(=?)([wybgrpo]?)(?:#(\w+))?(?:([<>])([\w~]*))?:(.*)$', s, re.S)
+        m = re.match(r'(=?)([wybgrpo]?)(?:#(\w+))?(?:([<>])([\w~]*))?(?:/(-?\d*))?:(.*)$', s, re.S)
         w = s.split()
         if m:
-            eq, c, id, how, to, t = m.groups()
+            eq, c, id, how, to, tilt, t = m.groups()
             kw = {}
             if how:
                 kw[{'>': 'to', '<': 'by'}[how]] = to or self.last
+            if tilt is not None:
+                kw['tilt'] = -max(-60, min(60, int(tilt or 12)))              # rising from left to right, as people write beside a drawing
             t, _, en = t.partition('//')
             kw['color'] = _COL[c or 'w']
             first = not how and self.shown and not self.cut
+            near = kw.get('to') or kw.get('by')
             if first:
                 self.cut = True
             id = self.name(id)
-            return ([Split()] if first else []) + [E(t, id, size=30 if how else 34, **kw) if eq else T(t, id, **dict(kw, **({'en': en} if en else {}), **({} if how else {'size': 25})))]
+            if near:
+                self.kids.setdefault(near.split('~')[0], []).append(id)
+            return ([Split()] if first else []) + [E(t, id, size=30 if how else 34, **kw) if eq else T(_small(t), id, **dict(kw, **({'en': en} if en else {}), **({} if how else {'size': 25})))]
         k = w[0]
         if k == 'pic':
             art, _, id = w[1].partition('#')
             self.shown += 1
-            return [P(self.name(id), art, None, w=int(int(w[2]) * 1.5) if len(w) > 2 else 170, part='right')]
+            return [P(self.name(id), art, None, w=int(int(w[2]) * (1.2 if _PERSON.match(art) else 1.9)) if len(w) > 2 else 115 if _PERSON.match(art) else 210, part='right')]
         if k == 'fig':
             f, _, id = w[1].partition('#')
             self.shown += 1
-            return [dict(op='fig', id=self.name(id), part='right', **getattr(figs, f)(*[x.replace('_', ' ') for x in w[2:]]))]
+            return [dict(op='fig', id=self.name(id), part='right', **figs.draw(f, [x.replace('_', ' ') for x in w[2:]]))]
         if s.startswith('tb'):
             rows = [[c.strip() for c in r.split(';')] for r in s.split(':', 1)[1].split(' / ')]
             self.shown += 1
@@ -84,6 +99,14 @@ class Page:
         if k == '|':
             self.cut = True
             return [Split()]
+        if k in ('go', 'swing', 'spin', 'shake', 'pulse', 'float'):         # {go girl+box left 150}: what is written beside a thing goes with it
+            ids = [q for t in (w[1].split('+') if len(w) > 1 else [self.last]) for q in [t] + self.kids.get(t, [])]
+            if k != 'go':
+                return [dict(op='motion', how=k, of=ids, **({'amp': float(w[2])} if len(w) > 2 else {}), **({'period': float(w[3])} if len(w) > 3 else {}))]
+            d = float(w[3]) if len(w) > 3 else 150
+            return [dict(op='motion', how='go', of=ids, **dict(left=dict(dx=-d), right=dict(dx=d), up=dict(dy=-d), down=dict(dy=d))[w[2]])]
+        if k == 'zoom':
+            return [dict(op='zoom', of=w[1] if len(w) > 1 else self.last)]
         if k == 'tie':
             return [Tie(w[1], w[2], ' '.join(w[3:]) or None)]
         if k == 'wipe':
@@ -98,6 +121,10 @@ class Page:
             out += p
             if i < len(raw):
                 got = self.op(raw[i])
+                if raw[i].startswith('pic '):                        # «این {pic apple}سیب»: from now on the pen goes there when the word is said
+                    x = re.match(r'[\u0600-\u06ff\u200c]{3,}', parts[i + 1].strip())
+                    if x:
+                        got[-1]['word'] = re.sub('(ی|\u200cها)$', '', x[0]) if len(x[0]) > 4 else x[0]
                 out += '|' * len(got)
                 ops += got
         return B(out, *ops, **kw)
@@ -119,7 +146,7 @@ def read(text, units, topics):
                 o['size'] = o['size'] * (1.22 if big else 1.06)
             elif big and o['op'] in ('note', 'eq'):
                 o['size'] = o.get('size', 23) * 1.12
-        beats = glide(u['beats'], names)
+        beats = glide(u['beats'], names, words=True, most=3)
         c = None
         if u.get('ask_'):
             c = dict(ask=u['ask_'], yes=u['yes'], hint=u['hint'], right=u['right'], wrong=u['wrong'])

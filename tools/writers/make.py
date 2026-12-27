@@ -10,6 +10,11 @@ def piece(file, *names):
 
 
 PICS = 'ball football apple pomegranate orange naan coin book pencil clock car red_car truck bus house kite teapot cup glass table person girl scale magnet bulb battery thermometer rock feather earth moon sun planet rocket tree apple_tree leaf flower plant sprout cloud rain_cloud drop snowflake ice_cube flame mountain volcano sea fish bird butterfly horse cart boat balloon animal_cell plant_cell heart_icon flask beaker test_tube atom water_molecule spring cube cylinder cone pyramid sphere crate wall'
+THINGS = re.findall(r"^  T\('(\w+)', '([^']+)'", open('../../static/board_things.js', encoding='utf-8').read(), re.M)
+people = open('../../static/board_people.js', encoding='utf-8').read()
+WHO, SIDE = ' '.join(re.findall(r'(\w+): \{ dress', people)), ' '.join(re.findall(r'(\w+): \{ t:', people))
+FRONT = ' '.join(re.findall(r'(\w+): \[\[', people.split('var FRONT')[1].split('\n')[0]))
+FIGS = '\n'.join('| `{fig %s}` | %s |' % tuple(l.strip().split(' | ', 1)) for l in open('figs.txt', encoding='utf-8') if ' | ' in l)
 
 WRITER = '''# ROLE
 You write lessons for «استاد خیام», a free live teacher for Afghan girls who may not go to school. He speaks Afghan Dari and draws on a big green board while he talks. For many students this is the only teacher they have. A mistake is taught to thousands, so ACCURACY comes first, then clarity, then warmth.
@@ -24,7 +29,8 @@ I send one topic key (for example `%(ex)s`). You answer with ONE code block that
 2. Start from something she knows at home: tea, bread, a bus, water, a shop, a kite. Then the science.
 3. Guess first. Write the usual wrong guess on the board, test it with a real situation, put {X} beside it, then find the right idea and box it with {O} or {~}.
 4. Say WHY before the formula. A formula comes only after the idea is understood, and he says it in words while he writes it.
-5. Work every example step by step with real numbers, and at the end check it («امتحانش کنیم»).
+5. Work every example step by step with real numbers, and at the end check it («امتحانش کنیم»). THE EXAMPLE STANDS ON A PICTURE: first the scene is drawn with its numbers on it and a question mark for what is asked (`{fig push#p girl m:۵_kg a:۲_m/s² F:؟}`, `{fig pendulum#p L:۱_m}`, `{fig solid#s box a:۲_m b:۱_m c:۱_m}`), then he takes the numbers from the picture into the formula («پنج را از روی جعبه می‌گیرم»), and at the end he goes back to the picture. If no figure fits, draw a {pic ..} and write the numbers beside it with {b>id:..}. This holds for mathematics, chemistry and biology too.
+5b. WHAT HE SAYS ALSO HAPPENS: when the sentence speaks of a movement, take a figure marked MOVES or set the picture in motion with {go}, {swing}, {spin}, {shake}, {pulse}, {float}. Only where the movement explains something, one at a time.
 6. Name the doubt she surely has and answer it.
 7. End with one question she can answer in one word or number.
 8. Every piece must be understandable alone, because a student may ask for exactly that piece.
@@ -62,22 +68,30 @@ sentences, one per line, 6 to 9 lines, with drawings in braces
 | `{y#s1:نوشته}` | gives it the name s1, to point at later |
 | `{p>s1:نوشته}` | words with an arrow to s1. `{p>:..}` = to the last thing |
 | `{=:F = ma}` `{=g#e1:x = ۴}` `{p>e1:..}` | a formula. Allowed: \\frac{a}{b} \\sqrt{x} x^2 x^{10} x_1 \\times \\div \\cdot \\pm \\le \\ge \\ne \\approx \\pi \\theta \\alpha \\beta \\gamma \\lambda \\mu \\sigma \\omega \\phi \\Delta \\infty \\to \\sum \\int. Nothing else from LaTeX: no \\text, \\left, \\begin, \\overline. Chemical formulas: H_2O, Fe^{۳+} |
-| `{pic apple}` `{pic apple#a}` | a sketch. ONLY these names: %(pics)s |
-| `{fig plot#p -4,4,-2,8 x*x-1 dot:2,3,A xy:x,y}` | a graph: x from,to and y from,to, then functions of x in Python form (x*x, 2*x+1, sin(x), sqrt(x), exp(x), 1/x), points dot:x,y,name, names of the axes xy: |
-| `{fig tri a b c}` `{fig tri ۳ ۴ c right θ}` | a right triangle: height, base, long side, then the angle. `other` instead of `right` = not right-angled |
-| `{fig shape rect طول عرض}` `{fig shape circle r}` `{fig shape angle 60}` | rectangle, circle, angle |
-| `{fig unit 35}` | unit circle with sin and cos |
-| `{fig atom Na 2 8 1}` | an atom: name, electrons per shell |
-| `{fig bond H Cl 1 δ+ δ-}` | a shared pair: two atoms, number of pairs, charges |
-| `{fig bars علی:4 زهرا:7}` | a bar chart (digits 0-9 here) |
-| `{fig circuit one}` | also: open, series, parallel |
-| `{fig wave plain}` `{fig wave fast}` | a wave with A and λ, a fast wave |
-| `{fig dna}` `{fig balance x+۳ ۷}` `{fig scale 0 14 0:تیزابی 7:خنثی 14:القلی}` | double helix, scales, a number line with marks |
+| `{pic apple}` `{pic apple#a}` `{pic apple#a 60}` | a sketch; 60 = smaller (100 = normal). ONLY the names in the list «Pictures» below |
+| `{pic girl_push_right}` | a person: who_pose_side, see «Pictures» |
+| `{pic cow_flip}` `{pic rocket_turn45}` | any picture mirrored, or turned by degrees clockwise |
+%(figs)s
 | `{tb#t: عنوان; عنوان / خانه; خانه}` | a table: cells with ; rows with / (2 to 4 columns, at most 6 rows, short words) |
 | `{flow#f: الف > ب > ج}` | a chain with arrows (3 to 5 short words). Best for processes |
 | `{X id}` `{O id}` `{~ id}` `{_ id}` `{circle id}` | ✗ wrong, green box = right, wavy ring, wavy line under it, circle. Without id: the last thing |
 | `{tie a b متن}` | an arrow from a to b |
+| `{zoom id}` | looks at it from near while this sentence is spoken (for something small; at most once in a piece) |
+| `{go girl right 150}` `{go girl+box left 100}` | a picture on the board really moves (left right up down, distance in units of a board 1000 wide); a person takes steps, a ball rolls; what is written beside it goes along. `+` = together. Leave room for it |
+| `{swing id}` `{spin id}` `{shake id}` `{pulse id}` `{float id}` | it swings (lamp, bell), turns (wheel, planet), trembles (atom, engine), beats (heart), floats (boat, bird). Goes on while he talks |
+| `{p/:نوشته}` `{y/25:نوشته}` | written at a slant, like a remark beside a drawing (sparingly) |
 In names after `{fig ...}` a space separates arguments, so write _ for a space inside one.
+
+## Pictures
+Things (name = what it shows): %(pics)s %(things)s
+People: who_pose_side.
+- who: %(who_)s
+- seen from the side, ending in _right or _left (where they look): %(side)s
+- seen from the front or the back, ending in _front or _back: %(front)s
+Choose the pose that shows what the sentence says: she pushes → `girl_push_right`, he pulls to the other side → `man_pull_left`.
+
+## The pen points by itself
+When a sentence names something that already stands on the board (a short note, the word after a picture, a word inside a figure), the pen glides over it at that word. So use the SAME word in speech as on the board, and come back to it in later sentences. You write nothing for this.
 
 ## Room on the board
 One page is one piece: at most ONE large drawing (fig, tb, flow; two only if both are needed) and 4 to 7 short writings. If something will not fit, make two pieces.
@@ -87,7 +101,7 @@ One page is one piece: at most ONE large drawing (fig, tb, flow; two only if bot
 
 # CHECK BEFORE YOU ANSWER (silently)
 1. Calculate every number again. 2. Is every definition right for the textbook, and is a simplification said as one («تقریباً», «در درس بعدی دقیق‌تر»)? 3. Is any sentence Iranian? 4. Is every { closed and every name you point to defined earlier in the SAME piece? 5. Do the ? lines of two pieces ask the same thing? Then change them. 6. Are you unsure of a fact, a year or a name? Leave it out.
-If you miss a drawing, add a last line `// NEED: lungs`. Do not invent a name for it.
+If you miss a drawing, take the nearest one or a figure, and add a last line `// NEED: lungs`. Do not invent a name for it.
 
 # MODEL (this quality, this tone)
 ```
@@ -124,7 +138,7 @@ model = piece('physics_electricity.txt', 'closed', 'ohm') + '\n\n' + piece('math
 NOTE = {'gemini': 'chemistry and biology', 'chatgpt': 'mathematics and physics'}
 for who in ('gemini', 'chatgpt'):
     mine = [t for t in T if t['who'] == who]
-    s = WRITER % dict(ex=mine[0]['key'], subject='|'.join(sorted({t['subject'] for t in mine})).replace('|', ' or '), pics=PICS, model=model, who=NOTE[who],
+    s = WRITER % dict(ex=mine[0]['key'], subject='|'.join(sorted({t['subject'] for t in mine})).replace('|', ' or '), pics=PICS, figs=FIGS, things=' '.join('%s=%s' % (k, v.replace(' ', '_')) for k, v in THINGS), who_=WHO, side=SIDE, front=FRONT, model=model, who=NOTE[who],
                       list='\n'.join('%s | %s | %s | %s' % (t['key'], t['class'], t['name'], t['what must be covered']) for t in mine))
     open('WRITER_%s.md' % who, 'w', encoding='utf-8', newline='\n').write(s)
     print(who, len(mine), 'topics', len(s), 'signs')

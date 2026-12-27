@@ -65,7 +65,7 @@
         if (t !== 'f') outlines = polys.map(function (pp, k) { return KB.wobble(pp, sd + k * 7, t === 'h' ? amp * .5 : amp, 4.5); });
       }
       if (!polys.length) return;
-      var P = { t: t, fill: (t === 'b' || t === 'f') && pt.f ? place(pt.f) : null, alpha: pt.a != null ? +pt.a : 1, polys: polys,
+      var P = { t: t, n: pt.n, fill: (t === 'b' || t === 'f') && pt.f ? place(pt.f) : null, alpha: pt.a != null ? +pt.a : 1, polys: polys,
                 ink: pt.k || (t === 'h' ? '#ffffff' : INK), w: lw * (pt.w || 1) * (t === 'h' ? .9 : (t === 'd' ? .8 : 1)),
                 lines: outlines.map(function (o) { return KB.poly(o); }), bbox: bboxOf(polys) };
       if (P.fill) {
