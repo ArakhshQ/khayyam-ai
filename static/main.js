@@ -38,9 +38,9 @@
      In a right-to-left Dari line, maths, chemistry and English terms are reordered by the browser: «(5x + 6) - (2x + 1)» showed
      as «(6 + 5x) - (1 + 2x)», «-3» as «3-», «5x - 2x = 3x» backwards. MathDir finds those runs and keeps each one left to right
      (a <span dir="ltr"> chip on the page; separate left-to-right pieces on the board's canvas). */
-  var MD_CH = /[½¼¾⅓⅔A-Za-z0-9۰-۹٠-٩+\-−×÷*\/=<>≤≥≠≈^√±%°·.,()\[\]{}|!'_:⁰-₟²³¹←-⇿Ͱ-Ͽ∞′″ ]/;
+  var MD_CH = /[٫٬٪½¼¾⅓⅔A-Za-z0-9۰-۹٠-٩+\-−×÷*\/=<>≤≥≠≈^√±%°·.,()\[\]{}|!'_:⁰-₟²³¹←-⇿Ͱ-Ͽ∞′″ ]/;
   var MD_STRONG = /[½¼¾⅓⅔A-Za-z0-9+\-−×÷*\/=<>≤≥≠≈^√±⁰-₟²³¹←-⇿Ͱ-Ͽ∞]/;
-  var MD_FORMULA = /[½¼¾⅓⅔0-9۰-۹+\-−×÷*\/=<>≤≥≠≈^√±⁰-₟²³¹←-⇿Ͱ-Ͽ∞]/;
+  var MD_FORMULA = /[٫٪½¼¾⅓⅔0-9۰-۹+\-−×÷*\/=<>≤≥≠≈^√±⁰-₟²³¹←-⇿Ͱ-Ͽ∞]/;
   function mdRuns(s) {
     s = String(s == null ? '' : s);
     var out = [], i = 0, n = s.length, buf = '';
@@ -85,8 +85,32 @@
       out.push({ t: r.t, math: r.math, formula: r.formula });
       if (r.formula === undefined) delete out[out.length - 1].formula;
     }
+    out = mdFlow(out);
     // «؟» counts as a right-to-left letter for the browser and would turn round what follows it: keep it in its place too
     out.forEach(function (o) { if (o.math) o.t = o.t.replace(/؟/g, '\u200e؟\u200e'); });
+    return out;
+  }
+  /* A sign between Dari words belongs to the right-to-left line, not to the number after it: «قوهٔ خالص = ۰», «قوه × ۲ ← شتاب × ۲».
+     Left together, «= ۰» would be read as «۰ =». A minus that touches its number («-۳») stays with it. */
+  var MD_DARI = /[ء-غف-يٰ-ۓٔ‌]/, MD_HEAD = /^([=≈≠<>≤≥×÷*\/→←⇒⇐]|[+\-−](?=\s))(\s*)([\s\S]*)$/, MD_TAIL = /^([\s\S]*?)(\s*)([=≈≠<>≤≥×÷*\/→←⇒⇐+\-−])$/;
+  function mdFlow(rs) {
+    var out = [], all = rs.map(function (r) { return r.t; }).join('');
+    if (!MD_DARI.test(all)) return rs;
+    function text(t) { if (!t) return; var L = out[out.length - 1]; if (L && !L.math) L.t += t; else out.push({ t: t, math: false }); }
+    function math(t) { if (!t) return; if (MD_STRONG.test(t)) out.push({ t: t, math: true, formula: MD_FORMULA.test(t) && !/^[0-9۰-۹.,:%\/\-]*$/.test(t) }); else text(t); }
+    rs.forEach(function (r, k) {
+      if (!r.math) { text(r.t); return; }
+      var prev = k > 0 && !rs[k - 1].math && MD_DARI.test(rs[k - 1].t.trim().slice(-1)), next = rs[k + 1] && !rs[k + 1].math && MD_DARI.test(rs[k + 1].t.trim().charAt(0));
+      var parts = r.t.split(/(\s*←\s*)/);      // «←» only makes sense in a right-to-left line
+      if (parts.length === 1 && !(prev && MD_HEAD.test(r.t)) && !(next && MD_TAIL.test(r.t))) { out.push(r); return; }
+      parts.forEach(function (t, i) {
+        var m, end = null;
+        if (i % 2) { m = t.match(/^(\s*)(←)(\s*)$/); text(m[1]); math(m[2]); text(m[3]); return; }
+        if (i === 0 && prev && (m = t.match(MD_HEAD))) { math(m[1]); text(m[2]); t = m[3]; }
+        if (i === parts.length - 1 && next && (m = t.match(MD_TAIL))) { end = m; t = m[1]; }
+        math(t); if (end) { text(end[2]); math(end[3]); }
+      });
+    });
     return out;
   }
   window.MathDir = {

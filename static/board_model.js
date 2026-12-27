@@ -11,8 +11,8 @@
 
   var SIZES = { xl: 58, l: 46, m: 37, s: 30, xs: 25 };   // base sizes; Board.chooseProfile scales them (ts) so a big board holds more
   var ZONES = {
-    wide: { title: [6, 3, 88, 13], main: [6, 18, 88, 62], b: [6, 18, 43, 62], a: [51, 18, 43, 62], bottom: [6, 81, 88, 14], full: [4, 4, 92, 92], center: [22, 22, 56, 56], b1: [6, 20, 20.5, 56], b2: [28.5, 20, 20.5, 56] },
-    tall: { title: [6, 2, 88, 10], main: [6, 14, 88, 70], a: [6, 14, 88, 34], b: [6, 50, 88, 34], bottom: [6, 86, 88, 11], full: [4, 3, 92, 94], center: [10, 20, 80, 60], b1: [6, 50, 42, 34], b2: [52, 50, 42, 34] }
+    wide: { title: [6, 3, 88, 13], main: [6, 18, 88, 62], b: [6, 18, 43, 62], a: [51, 18, 43, 62], bottom: [6, 81, 88, 14], full: [4, 4, 92, 92], center: [22, 22, 56, 56], b1: [6, 20, 20.5, 56], b2: [28.5, 20, 20.5, 56], fig: [3, 17, 47, 80], note: [52, 17, 44, 80] },
+    tall: { title: [6, 2, 88, 10], main: [6, 14, 88, 70], a: [6, 14, 88, 34], b: [6, 50, 88, 34], bottom: [6, 86, 88, 11], full: [4, 3, 92, 94], center: [10, 20, 80, 60], b1: [6, 50, 42, 34], b2: [52, 50, 42, 34], fig: [5, 47, 90, 50], note: [6, 13, 88, 34] }
   };
   ZONES.wide.left = ZONES.wide.b; ZONES.wide.right = ZONES.wide.a; ZONES.tall.left = ZONES.tall.b; ZONES.tall.right = ZONES.tall.a;
   ZONES.wide.first = ZONES.wide.a; ZONES.wide.second = ZONES.wide.b; ZONES.tall.first = ZONES.tall.a; ZONES.tall.second = ZONES.tall.b;
@@ -430,7 +430,7 @@
         var hp = 3, hy = y - hp, hh = h + 2 * hp, hx = x - hp, hw = w + 2 * hp, hk = 0;
         for (var ly = hy + 6; ly < hy + hh - 2; ly += 9, hk++) strokesOf(el, [KB.line(hx + 2, ly, hx + hw - 2, ly + (hk % 2 ? 1.5 : -1.5), sd + hk, .6)], { color: KB.color(a.color || 'yellow'), w: 7, speed: 900 });
       }
-      else if (style === 'tick') strokesOf(el, [KB.wobble([[x + w + 14, y + h * .5], [x + w + 28, y + h * .5 + 16], [x + w + 54, y + h * .5 - 18]], sd, .5, 4)], { color: KB.color('green'), w: 5 });
+      else if (style === 'tick') { var tx = x + w + 60 > W * .985 ? x - 62 : x + w + 14; strokesOf(el, [KB.wobble([[tx, y + h * .5], [tx + 14, y + h * .5 + 16], [tx + 40, y + h * .5 - 18]], sd, .5, 4)], { color: KB.color('green'), w: 5 }); }
       else if (style === 'cross') strokesOf(el, [KB.line(x + w + 14, y + h * .5 - 14, x + w + 42, y + h * .5 + 14, sd), KB.line(x + w + 42, y + h * .5 - 14, x + w + 14, y + h * .5 + 14, sd + 1)], { color: KB.color('pink'), w: 5 });
       else if (style === 'label' && a.label && ids[a.target] && ids[a.target].img) {
         // a textbook label: a dot on the part, a line out to the side of the picture, the name on a white tag there
@@ -655,10 +655,21 @@
       } else if (newPage && Object.keys(alive).length) {
         wipeAll(); S.wiped = true; S.acts.push({ type: 'erase', targets: 'all', natural: 1.1 });         // a new big picture needs a clean board
       }
+      var cueN = 0, cueAt = null;
       for (var oi = 0; oi < ops.length && !full; oi++) {
         var a0 = ops[oi];
         if (!a0 || typeof a0 !== 'object') continue;
         var a = Object.assign({}, a0), op = str(a.op, 14);
+        if (cueAt != null && S.acts.length > cueN) S.acts[cueN].at = cueAt;      // the drawing before this one starts with its word
+        cueN = S.acts.length; cueAt = typeof a.t0 === 'number' ? a.t0 : (typeof a.cue === 'number' && S.say ? a.cue / S.say.length * speechSecs(S.say) : null);
+        if (Array.isArray(a.fig)) {                                   // a place inside the square of the figure: [x, y] for a label, [x, y, w, h] for a drawing
+          var fq = fitSquare(pct(Z.fig, P)), fp = lp(fq, num(a.fig[0], 50, -5, 105), num(a.fig[1], 50, -5, 105));
+          if (op === 'label') {
+            var fz = (KB.own(SIZES, a.size) ? SIZES[a.size] : SIZES.m) * P.ts, ft = str(a.t, 60), fw = measure(ft, fz, 'body', 500), fr = RTL_RE.test(ft);
+            fp[0] = KB.clamp(fp[0], fw / 2 + 12, W - fw / 2 - 12);
+            op = a.op = 'text'; a.size = fz; a.at = [(fp[0] + (fr ? fw / 2 : -fw / 2)) * 100 / W, (fp[1] - fz * .8) * 100 / P.H]; delete a.zone;
+          } else a.box = [fp[0] * 100 / W, fp[1] * 100 / P.H, num(a.fig[2], 30, 2, 100) * fq.s * 100 / W, num(a.fig[3], 30, 2, 100) * fq.s * 100 / P.H];
+        }
         if (op === 'erase') {
           var ts = a.target === 'all' || !a.target ? 'all' : (a.target === 'marks' ? Object.keys(marksUp) : [].concat(a.target).filter(function (t) { return typeof t === 'string' && ids[t]; }));
           if (ts === 'all') { wipeAll(); S.wiped = true; }
@@ -711,6 +722,7 @@
           if (res.el.turnBox) S.turn = { id: res.el.id, box: res.el.bbox.slice(), label: res.el.turnLabel };
         }
       }
+      if (cueAt != null && S.acts.length > cueN) S.acts[cueN].at = cueAt;
       if (full && again) {
         S.dropped.push('the rest of this call did not fit on the page and was NOT drawn: ' + ops.slice(oi).map(function (x) { return x && (x.op + (x.t ? ' "' + String(x.t).slice(0, 14) + '"' : '')); }).join(', '));
       }
@@ -734,7 +746,15 @@
       var n = Math.max(1, S.acts.length), slack = say * .9 - D, gap = silent ? .1 : KB.clamp(slack > 0 ? slack / n : 0, .12, 1.8);
       var t = lead;
       var squeeze = silent ? 1 : KB.clamp(say * .95 / Math.max(.1, D + n * .12), .5, 1);   // long drawings are drawn a little faster, never slower than the speech allows
-      S.acts.forEach(function (a) { a.dur = a.type === 'anim' ? a.natural : a.natural * squeeze; a.start = t; t += a.dur + gap * Math.max(.4, squeeze); });
+      S.acts.forEach(function (a, i) {
+        a.dur = a.type === 'anim' ? a.natural : a.natural * squeeze;
+        if (a.at != null) t = Math.max(a.at, Math.min(t, a.at + .6)); 
+        if (a.at != null) {                                            // started at its word: write a little faster rather than long after the voice
+          var rest = S.acts.slice(i).reduce(function (x, b) { return x + b.natural * squeeze; }, 0);
+          if (a.type !== 'anim') a.dur *= KB.clamp((say + .7 - t) / Math.max(.1, rest), .5, 1);
+        }
+        a.start = t; t += a.dur + (a.at != null ? .06 : gap * Math.max(.4, squeeze));
+      });
       S.speech = say;
       S.dur = silent ? t + .15 : Math.max(say + .5, t + .5);
       model.scenes.push(S);

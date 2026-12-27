@@ -15,17 +15,31 @@
     $('mode').textContent = (F.brain ? 'جواب زنده' : 'جواب نمونه (بدون کلید گوگل، هر سؤال همین جواب را دارد)') + ' · ' +
       (F.voice ? 'صدای Azure' : devVoice ? 'صدای دستگاه' : 'بدون صدا');
   }
-  function cap(t) { if (window.MathDir) window.MathDir.fill($('cap'), t); else $('cap').textContent = t; }
+  /* the caption lights up word by word with the voice */
+  var words = [];
+  function capWords(say, at) {
+    var box = $('cap'); box.textContent = ''; words = [];
+    say.split(/(\s+)/).reduce(function (i, w) {
+      if (w.trim()) { var s = document.createElement('span'); s.textContent = w; box.appendChild(s); words.push([at(i), s]); } else if (w) box.appendChild(document.createTextNode(w));
+      return i + w.length;
+    }, 0);
+  }
+  function light(t) { for (var i = 0; i < words.length; i++) { var on = t >= words[i][0] - .04, last = i + 1 === words.length || t < words[i + 1][0] - .04; words[i][1].className = on ? (last ? 'now' : 'said') : ''; } }
+  function samplesOf(blob) {                                         // the sound itself, to see when each word is spoken
+    var OA = window.OfflineAudioContext || window.webkitOfflineAudioContext; if (!OA || !blob.arrayBuffer) return Promise.resolve(null);
+    return blob.arrayBuffer().then(function (b) { return new Promise(function (ok) { new OA(1, 1, 24000).decodeAudioData(b, ok, function () { ok(null); }); }); }).catch(function () { return null; });
+  }
+  function cap(t) { words = []; if (window.MathDir) window.MathDir.fill($('cap'), t); else $('cap').textContent = t; }
   function secs(ms) { return (ms / 1000).toFixed(1) + 's'; }
   function times() { $('times').textContent = T.beat ? (T.model || '') + ' · first sentence ' + secs(T.beat) + (T.voice ? ' · starts teaching ' + secs(T.voice) : '') + (T.done ? ' · all written ' + secs(T.done) : '') : ''; }
   function ui() { $('stop').hidden = !(now || queue.length || asking); }
 
   /* ── one sentence ── */
   function voiceOf(i) {
-    if (!F.voice) return Promise.resolve('');
+    if (!F.voice) return Promise.resolve({ url: '' });
     var c = window.AbortController ? new AbortController() : null, tm = setTimeout(function () { if (c) c.abort(); }, 12000);
     return fetch('/api/free/voice/' + F.cls + '/' + i, c ? { signal: c.signal } : {}).then(function (r) { if (!r.ok) throw new Error(r.status); return r.blob(); })
-      .then(function (b) { return URL.createObjectURL(b); }).catch(function () { return ''; }).then(function (u) { clearTimeout(tm); return u; });
+      .then(function (b) { return samplesOf(b).then(function (s) { return { url: URL.createObjectURL(b), pcm: s }; }); }).catch(function () { return { url: '' }; }).then(function (u) { clearTimeout(tm); return u; });
   }
   function length(url) {                                             // how long the voice is, before it starts
     return new Promise(function (res) {
@@ -36,24 +50,34 @@
   function next() {
     if (now || !queue.length) { ui(); return; }
     var it = now = queue.shift(), my = turn; ui();
-    it.voice.then(function (url) {
+    it.voice.then(function (v) {
       if (my !== turn) return;
+      var url = v.url, pcm = v.pcm;
       return (url ? length(url) : Promise.resolve(0)).then(function (d) {
+        if (pcm) d = pcm.duration;
         if (my !== turn) return;
         var say = it.beat.say; it.drawn = false; it.said = true;
         var said = function () { if (now === it && !it.said) { it.said = true; clearTimeout(it.guard); finish(it); } };
-        board.setSpeed(d ? window.KB.speechSecs(say) / d : 1);       // the board writes as fast as this voice speaks
+        var full = window.KB.speechSecs(say), len = d || full, speed = d ? window.KB.clamp(full / d, .5, 2) : 1;
+        board.setSpeed(speed);                                       // the board writes as fast as this voice speaks
+        var at = window.KB.voiceMap ? window.KB.voiceMap(say, pcm ? pcm.getChannelData(0) : null, pcm ? pcm.sampleRate : 0, len) : function (i) { return len * i / (say.length || 1); };
+        var ops = (it.beat.do || []).map(function (o) { if (typeof o.cue !== 'number') return o; var c = {}; for (var k in o) c[k] = o[k]; c.t0 = Math.max(0, at(o.cue) - .08) * speed; return c; });
+        var began = performance.now();
+        // seconds of this sentence already spoken: from the sound itself when there is one
+        var heard = function () { return url ? (audio.src === url && audio.currentTime > 0 && !audio.paused ? audio.currentTime : null) : (performance.now() - began) / 1000; };
+        board.follow = url && say ? function () { var t = now === it && !it.said ? heard() : null; return t == null ? null : t * speed; } : null;
+        clearInterval(T.tick); if (say) T.tick = setInterval(function () { if (now !== it) { clearInterval(T.tick); return; } var t = heard(); if (t != null) light(t); else if (it.said) light(1e6); }, 40);
         if (url) {
           it.said = false; audio.onended = said; audio.onerror = said;
           it.guard = setTimeout(said, ((d || 15) + 4) * 1000);
           var p = audio.play(); if (p && p.catch) p.catch(said);
-        } else if (devVoice) {
+        } else if (devVoice && say) {
           it.said = false; var u = new SpeechSynthesisUtterance(say); u.voice = devVoice; u.lang = devVoice.lang; u.onend = said; u.onerror = said;
           it.guard = setTimeout(said, (window.KB.speechSecs(say) * 2 + 4) * 1000); synth.speak(u);
         }
-        if (T.voice == null) { T.voice = performance.now() - T.t0; times(); }
-        cap(say);
-        var n = board.lesson.scenes.length, sc = { say: say, do: it.beat.do || [] }; if (it.beat.clear && board.world.length + board.anims.length) sc.clear = true;
+        if (say && T.voice == null) { T.voice = performance.now() - T.t0; times(); }
+        if (say) capWords(say, at);
+        var n = board.lesson.scenes.length, sc = { say: say, do: ops }; if (it.beat.clear && board.world.length + board.anims.length) sc.clear = true;
         board.atEnd = false; board.setTimeline(n, [sc]); it.at = n; board.gotoScene(n, true);
       });
     });
@@ -92,7 +116,7 @@
       var rd = r.body.getReader(), dec = new TextDecoder(), buf = '';
       function got(o) {
         if (my !== turn) return;
-        if (o.type === 'beat') { if (T.beat == null) { T.beat = performance.now() - T.t0; T.model = o.model; } queue.push({ beat: o.beat, voice: voiceOf(o.i) }); next(); }
+        if (o.type === 'beat') { if (T.beat == null) { T.beat = performance.now() - T.t0; T.model = o.model; } queue.push({ beat: o.beat, voice: o.beat.say ? voiceOf(o.i) : Promise.resolve({ url: '' }) }); next(); }
         else if (o.type === 'done') { T.done = performance.now() - T.t0; }
         else if (o.type === 'error') fail(o.code);
         else if (window.console) console.warn('free class', JSON.stringify(o));

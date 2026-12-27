@@ -22,11 +22,11 @@ class Audio_ { constructor() { this.paused = true; } set src(v) { this._s = v; c
   play() { this.paused = false; if (this._s.startsWith('voice:')) { const i = +this._s.slice(6); log.push(['start', i, at()]); this.t = setTimeout(() => { log.push(['end', i, at()]); this.onended && this.onended(); }, this.duration * 1000); } return Promise.resolve(); }
   pause() { clearTimeout(this.t); this.paused = true; } addEventListener() {} }
 const w = { FREE: cfg, getComputedStyle: () => ({ getPropertyValue: () => "" }), console, performance, AbortController, TextDecoder, setTimeout, clearTimeout, setInterval, clearInterval, Promise, Audio: Audio_, devicePixelRatio: 1, innerWidth: 1200, innerHeight: 800, navigator: {}, location: { search: '' }, Image: function () { return el(); }, addEventListener() {}, matchMedia: () => ({ matches: false, addEventListener() {} }), requestAnimationFrame: f => setTimeout(() => f(performance.now()), 16), cancelAnimationFrame: clearTimeout,
-  URL: { createObjectURL: b => b.u }, document: { createElement: el, getElementById: id => els[id] ||= el(), addEventListener() {}, body: el(), documentElement: el(), querySelector: () => null, querySelectorAll: () => [] },
+  URL: { createObjectURL: b => b.u }, document: { createElement: el, createTextNode: t => ({ textContent: t }), getElementById: id => els[id] ||= el(), addEventListener() {}, body: el(), documentElement: el(), querySelector: () => null, querySelectorAll: () => [] },
   fetch: (u, o = {}) => u.startsWith('/api/free/voice/') ? sleep(300).then(() => ({ ok: true, blob: async () => ({ u: 'voice:' + u.split('/').pop() }) })) : go(u, o) };
 w.window = w.self = w.globalThis = w; vm.createContext(w);
 els.model = el(); els.model.value = cfg.model;
-for (const f of ['board_core', 'board_math', 'board_art', 'board_model', 'board', 'free_class']) vm.runInContext(fs.readFileSync(new URL(f + '.js', root), 'utf8'), w, { filename: f + '.js' });
+for (const f of ['board_core', 'board_math', 'board_art', 'board_model', 'board', 'voice_map', 'free_class']) vm.runInContext(fs.readFileSync(new URL(f + '.js', root), 'utf8'), w, { filename: f + '.js' });
 const ask = q => { els.q.value = q; els.form.onsubmit({ preventDefault() {} }); };
 els.q ||= el(); els.form ||= el();
 

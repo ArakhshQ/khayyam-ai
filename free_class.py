@@ -26,6 +26,8 @@ from flask import Response, abort, jsonify, render_template, request
 from sqlalchemy import text
 
 import board_check as BC
+import lesson_bank
+import topics.newton
 import metering
 
 GEMMA_URL = 'https://generativelanguage.googleapis.com/v1beta/models/%s:streamGenerateContent?alt=sse'
@@ -262,6 +264,7 @@ BUSY = {}                                                  # model -> until when
 def register(app, *, db, limiter, login_required, current_user):
     system = PROMPT + _teaching_ref()                      # loaded now, at the start: it took 30 s on the small server when the first question did it
     classes, lock, ready = {}, threading.Lock(), {'table': False}
+    bank = lesson_bank.Bank(topics.newton)                 # prepared pieces: they answer first, the live AI only what they do not cover
     voice_dir = os.path.join(app.instance_path, 'free-voice')
 
     def num(name, default):
@@ -295,7 +298,7 @@ def register(app, *, db, limiter, login_required, current_user):
                 classes.pop(uid, None)
                 while len(classes) >= MAX_CLASSES:
                     classes.pop(next(iter(classes)))
-                classes[uid] = {'id': os.urandom(6).hex(), 'beats': [], 'log': [], 'turn': 0}
+                classes[uid] = {'id': os.urandom(6).hex(), 'beats': [], 'log': [], 'turn': 0, 'bank': {}}
             return classes[uid]
 
     @app.route('/free')
@@ -319,7 +322,12 @@ def register(app, *, db, limiter, login_required, current_user):
         if d.get('cls') != c['id']:
             return jsonify(error='old'), 409                       # the class was opened again somewhere else
         key = env('FREE_GEMINI_KEY')
-        if key and not (take('ask-u%s' % uid, '%Y-%m-%d', 1, num('FREE_USER_DAILY_ASKS', 150)) and
+        t_ask = time.time()
+        with lock:
+            ready_made = bank.answer(q, c['bank'])
+        if ready_made is None and not key and c['bank'].get('n'):
+            ready_made = bank.unsure(q, c['bank'])
+        if ready_made is None and key and not (take('ask-u%s' % uid, '%Y-%m-%d', 1, num('FREE_USER_DAILY_ASKS', 150)) and
                         take('ask', '%Y-%m-%d', 1, num('FREE_DAILY_ASKS', 1000))):
             return jsonify(error='limit'), 429
         model = d.get('model') if d.get('model') in BRAINS else (env('FREE_BRAIN_MODEL') or BRAINS[0])
@@ -335,6 +343,18 @@ def register(app, *, db, limiter, login_required, current_user):
             turn = c['turn']
             past = '\n'.join(('STUDENT: ' + x[1]) if x[0] == 'q' else ('YOU: ' + c['beats'][x[1]]['say']) for x in c['log'][-40:])
             c['log'].append(('q', q))
+            if ready_made is not None:
+                out = []
+                for b in ready_made['beats']:
+                    i = len(c['beats'])
+                    c['beats'].append(b)
+                    if b['say']:
+                        c['log'].append(('b', i))
+                    out.append(json.dumps({'type': 'beat', 'i': i, 'beat': b, 'model': 'prepared: %s %s' % (ready_made['kind'], ready_made['unit'] or ''),
+                                           'ms': int((time.time() - t_ask) * 1000)}, ensure_ascii=False) + '\n')
+                return Response(''.join(out) + json.dumps({'type': 'done', 'ms': int((time.time() - t_ask) * 1000)}) + '\n',
+                                mimetype='application/x-ndjson', headers={'Cache-Control': 'no-store'})
+            c['bank'].update(check=None, options=None, offer=None)   # the live AI takes over: an open question of the prepared piece is closed
             on_board = '; '.join(BC.board_digest(c['beats'])) or 'empty'
             if names_on_board(c['beats']):
                 on_board += '. Ids you can circle, underline or point at: ' + ', '.join(names_on_board(c['beats']))

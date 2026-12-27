@@ -14,3 +14,6 @@
 .fc-code { display: grid; gap: 12px; margin-top: 18px; }
 .fc-code input { min-height: 48px; padding: 0 16px; border: 1px solid var(--ink-soft); border-radius: 14px; font: inherit; }
 .fc-bad { color: #a3281d; }
+.fc .pl-cap span { opacity: .55; transition: opacity .12s; }
+.fc .pl-cap span.said { opacity: 1; }
+.fc .pl-cap span.now { opacity: 1; color: #f3d88f; }

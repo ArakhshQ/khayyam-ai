@@ -16,7 +16,7 @@ chk('right code opens the class',enter('khayyam-test').location=='/free')
 p=c.get('/free'); chk('page has no links to the real site',p.status_code==200 and '/pricing' not in p.text and 'free_class.js' in p.text)
 k=json.loads(re.search(r'window\.FREE = (\{.*?\});',p.text).group(1))['cls']
 chk('without the page token: refused',c.post('/api/free/ask',json={'cls':k,'q':'x'}).status_code==400)
-r=c.post('/api/free/ask',json={'cls':k,'q':'سلام'},headers={'X-CSRFToken':tok(p.text)}); o=[json.loads(l) for l in r.text.splitlines()]
+r=c.post('/api/free/ask',json={'cls':k,'q':'زلزله چیست؟'},headers={'X-CSRFToken':tok(p.text)}); o=[json.loads(l) for l in r.text.splitlines()]
 chk('the teacher answers',r.status_code==200 and [x['type'] for x in o]==['beat']*6+['done'],r.text[:300])
 for f in set(re.findall(r'(?:src|href)="(/static/[^"?]+)',p.text+c.get('/').text)): chk('file '+f,c.get(f).status_code==200)
 os.environ['FREE_GEMINI_KEY']='g'; os.environ['FREE_USER_DAILY_ASKS']='1'

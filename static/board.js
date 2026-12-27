@@ -808,7 +808,10 @@
     var dt = this.last ? Math.min(.06, (now - this.last) / 1000) : 0; this.last = now;
     var m = this.model;
     if (this.playing && m) {
-      dt *= this.speed; this.clock += dt; this.st += dt;
+      dt *= this.speed;
+      var want = this.follow ? this.follow() : null;           // the voice leads: the pen catches up or waits, softly
+      if (want != null && isFinite(want)) { var err = want - this.st - dt; dt = Math.max(0, dt + (Math.abs(err) > .4 ? KB.clamp(err, -dt, .12) : err * .12)); }
+      this.clock += dt; this.st += dt;
       var sc = m.scenes[this.sceneIdx], pen = null, self = this; this.wets = [];
       for (var i = 0; i < sc.acts.length; i++) {
         var a = sc.acts[i], r = this.run[i];
