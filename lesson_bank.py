@@ -243,7 +243,7 @@ class Bank:
             st['pre'] = 'u%d_' % st['n']
         out = []
         for b in copy.deepcopy(list(beats) + list(extra)):
-            out.append(finish(b, st['pre']))
+            out.append(dict(finish(b, st['pre']), u=unit))      # u: the piece it belongs to
         return {'beats': out, 'kind': kind, 'unit': unit, 'score': round(score, 2)}
 
     def offer(self, st, unit):
@@ -257,14 +257,30 @@ class Bank:
     def teach(self, st, uid, score=1.0, lead=None):
         if uid == 'practice':
             return self.practice(st)
-        u = self.units[uid]
+        u, was = self.units[uid], self.units.get(st.get('unit'))
+        side = self.side(st, uid, was)
         st.update(unit=uid, tries=0, options=None, offer=None, check=u['check'], params=u.get('params'), solved=False)
         beats = list(u['beats'])
         if lead:
             beats.insert(1, {'say': lead, 'do': []})
         beats.append(u['check']['ask'] if u['check'] else self.offer(st, u))
         st.setdefault('seen', []).append(uid)
-        return self.make(st, beats, 'teach', uid, score)
+        out = self.make(st, beats, 'teach', uid, score)
+        if out['beats'][0].get('page') is True:
+            out['beats'][0]['page'] = side
+        return out
+
+    def side(self, st, uid, was):
+        """Where on the endless board does it go? Below: the next step of the same thing · right: easier or earlier · up: the larger picture · 'new', left: something else"""
+        if not st.get('n'):
+            return True
+        u = self.units[uid]
+        if was and uid == was.get('easier'):
+            return 'right'
+        if was and uid == was.get('why'):
+            return 'up'
+        kin = lambda x: x.get('topic') or x['law'] or x['id']
+        return True if was and kin(u) == kin(was) or not was and st.get('unit') == 'practice' else 'new'
 
     def practice(self, st):
         cur = (self.units.get(st.get('unit')) or {}).get('topic') or st.get('topic')
@@ -457,7 +473,7 @@ def finish(b, pre):
     for op, c in zip([o for o in b['do'] if 'cue' not in o], cues):
         op['cue'] = c
     for op in b['do']:
-        for k in ('id', 'of', 'a', 'b', 'near'):
+        for k in ('id', 'of', 'a', 'b', 'near', 'on'):
             if isinstance(op.get(k), str) and op[k]:
                 op[k] = pre + op[k]
             elif isinstance(op.get(k), list):

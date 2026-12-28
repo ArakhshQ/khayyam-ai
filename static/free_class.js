@@ -4,7 +4,7 @@
   'use strict';
   var F = window.FREE, $ = function (id) { return document.getElementById(id); };
   var board = null, queue = [], turn = 0, now = null, asking = false, ctl = null, started = false, T = {};
-  var pen = window.KB.Sound ? new window.KB.Sound('marker') : null;
+  var pen = window.KB.ChalkSound ? new window.KB.ChalkSound() : null, spot = null, chip = null, holdTill = 0, holdT = 0;      // spot: what the student circled just now
   var audio = new Audio(), devVoice = null, synth = window.speechSynthesis;
   var SILENCE = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
   var MSG = { limit: 'سهمیهٔ رایگان فعلاً تمام شده است. کمی بعد دوباره بپرسید.', key: 'کلید گوگل قبول نشد. کلید را در فایل ‎.env ببینید.',
@@ -49,10 +49,9 @@
   }
   function next() {
     if (now || !queue.length) { ui(); return; }
+    var wait = queue[0].first ? 0 : holdTill - performance.now(); clearTimeout(holdT); if (wait > 0) { holdT = setTimeout(next, wait + 20); return; }      // the student is pointing or typing: he waits for the question
     var it = now = queue.shift(), my = turn; ui();
-    // a new page: the old one stays, the camera goes to the next free place on the board
-    var ready = (it.beat.page || it.beat.clear) && board.turnPage ? (it.turned = true, board.turnPage(it.beat.page === true ? 0 : it.beat.page || 1)) : Promise.resolve();
-    ready.then(function () { return it.voice; }).then(function (v) {
+    it.voice.then(function (v) {
       if (my !== turn) return;
       var url = v.url, pcm = v.pcm;
       return (url ? length(url) : Promise.resolve(0)).then(function (d) {
@@ -79,7 +78,7 @@
         }
         if (say && T.voice == null) { T.voice = performance.now() - T.t0; times(); }
         if (say) capWords(say, at);
-        var n = board.lesson.scenes.length, sc = { say: say, do: ops }; if (it.turned) sc.fresh = true;
+        var n = board.lesson.scenes.length, sc = { say: say, do: ops, page: it.beat.page || (it.beat.clear ? (it.first && n ? 'new' : true) : undefined), focus: it.beat.focus, resume: it.beat.resume, first: it.first };
         if (!ops.some(function (o) { return o.op === 'look' || o.op === 'spot'; }) && !it.beat.stay && board.home) board.home();
         board.atEnd = false; board.setTimeline(n, [sc]); it.at = n; board.gotoScene(n, true);
       });
@@ -93,33 +92,50 @@
   function hush() {                                                  // the student interrupts: stop the voice, finish the line being drawn
     turn++; queue = []; if (ctl) ctl.abort(); ctl = null; asking = false;
     audio.onended = audio.onerror = null; audio.pause(); if (synth) synth.cancel();
+    clearTimeout(holdT); holdTill = 0; var cut = !!now && now.at != null && !(now.said && now.drawn);
     if (now) { clearTimeout(now.guard); if (now.at != null) { board.pause(); board.completeScene(); } now = null; }
-    ui();
+    ui(); return cut;
+  }
+
+  /* ── the student circles something ── */
+  var ASK = [['این چیست؟', 'این چیست؟'], ['چرا؟', 'چرا این‌طور است؟'], ['ساده‌تر', 'این را ساده‌تر بگویید'], ['مثال', 'یک مثال برای این بدهید']];
+  function unspot() { spot = null; if (chip) chip.hidden = true; }
+  function hold(ms) { holdTill = Math.max(holdTill, performance.now() + ms); }
+  function onPoint(p) {
+    if (!p) { unspot(); return; } spot = p; hold(9000); clearTimeout(T.chip); T.chip = setTimeout(function () { if (spot === p && !$('q').value.trim()) unspot(); }, 14000);
+    if (!chip) {
+      chip = document.createElement('div'); chip.className = 'fc-chip'; chip.dir = 'rtl'; var l = document.createElement('b'); chip.appendChild(l); chip.name = l;
+      ASK.forEach(function (a) { var b = document.createElement('button'); b.type = 'button'; b.textContent = a[0]; b.onclick = function () { ask(a[1]); }; chip.appendChild(b); });
+      var x = document.createElement('button'); x.type = 'button'; x.className = 'x'; x.textContent = '×'; x.setAttribute('aria-label', 'بستن'); x.onclick = function () { unspot(); holdTill = 0; next(); }; chip.appendChild(x); $('board').appendChild(chip);
+    }
+    var t = p.part || (/^(note|head|arr|tie)$/.test(p.op) ? p.text : p.op === 'eq' ? 'فورمول' : 'رسم'); chip.name.textContent = 'دربارهٔ «' + (t.length > 26 ? t.slice(0, 25) + '…' : t) + '»'; chip.hidden = false;
+    var b = p.box, c = board.cam, u = board.u * c.z, w = $('board').clientWidth, h = $('board').clientHeight, cw = chip.offsetWidth || 360, y = (b[1] + b[3] - c.y) * u + 14; if (y > h - 60) y = Math.max(8, (b[1] - c.y) * u - 62);
+    chip.style.left = Math.max(8, Math.min(w - cw - 22, (b[0] + b[2] / 2 - c.x) * u - cw / 2)) + 'px'; chip.style.top = y + 'px';
   }
 
   /* ── a question ── */
   function begin() {
     if (started) return started;
     board = window.__board = new KB.Board($('board')); board.live = true; board.holdAtEnd = true; board.sound = pen;
-    board.on('sceneEnd', function (k) { if (now && now.at === k) { now.drawn = true; finish(now); } });
+    board.on('point', onPoint); board.on('sceneEnd', function (k) { if (now && now.at === k) { now.drawn = true; finish(now); } });
     return (started = board.load({ v: 1, title: '', scenes: [] }));
   }
   function ask(q) {
-    q = q.trim(); if (!q) return;
+    q = q.trim(); if (!q) return; var pt = spot, cut = false, lead = true; unspot();
     if (pen) pen.start();
     try { audio.onended = audio.onerror = null; audio.src = SILENCE; var p = audio.play(); if (p && p.catch) p.catch(function () {}); } catch (e) {}      // inside the tap: phones allow sound only then
-    if (board) hush(); else turn++;
+    if (board) cut = hush(); else turn++;
     var my = turn, c = ctl = new AbortController(); asking = true; T = { t0: performance.now() }; times(); cap('استاد فکر می‌کند…'); ui();
     var fail = function (code) { if (my === turn) { asking = false; ctl = null; if (!now && !queue.length) cap(MSG[code] || 'ارتباط با استاد نشد. لطفاً دوباره بپرسید.'); ui(); } };
     begin().then(function () {
       return fetch('/api/free/ask', { method: 'POST', signal: c.signal, headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ cls: F.cls, q: q, model: $('model').value, shown: board.lesson.scenes.length }) });
+        body: JSON.stringify({ cls: F.cls, q: q, model: $('model').value, shown: board.lesson.scenes.length, cut: cut, point: pt ? { id: pt.id, part: pt.part, ids: pt.ids } : null }) });
     }).then(function (r) {
       if (!r.ok) return r.json().catch(function () { return {}; }).then(function (d) { fail(d.error || (r.status === 429 ? 'limit' : '')); });
       var rd = r.body.getReader(), dec = new TextDecoder(), buf = '';
       function got(o) {
         if (my !== turn) return;
-        if (o.type === 'beat') { if (T.beat == null) { T.beat = performance.now() - T.t0; T.model = o.model; } queue.push({ beat: o.beat, voice: o.beat.say ? voiceOf(o.i) : Promise.resolve({ url: '' }) }); next(); }
+        if (o.type === 'beat') { if (T.beat == null) { T.beat = performance.now() - T.t0; T.model = o.model; } queue.push({ first: lead, beat: o.beat, voice: o.beat.say ? voiceOf(o.i) : Promise.resolve({ url: '' }) }); lead = false; next(); }
         else if (o.type === 'done') { T.done = performance.now() - T.t0; }
         else if (o.type === 'error') fail(o.code);
         else if (window.console) console.warn('free class', JSON.stringify(o));
@@ -137,6 +153,7 @@
     }).catch(function (e) { if (e.name !== 'AbortError') { if (window.console) console.warn('free class', e); fail(''); } });
   }
   $('form').onsubmit = function (e) { e.preventDefault(); var v = $('q').value; $('q').value = ''; ask(v); };
+  $('q').oninput = function () { if (this.value.trim()) hold(6000); };      // someone who begins to type wants to say something
   $('snd').onchange = function () { if (pen) pen.on = this.checked; };
   $('stop').onclick = function () { hush(); };
 

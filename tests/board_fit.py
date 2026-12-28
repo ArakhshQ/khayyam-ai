@@ -20,5 +20,14 @@ def pages():
 
 
 if __name__ == '__main__':
-    r = subprocess.run(['node', 'tests/board_fit.mjs'] + sys.argv[1:], input=json.dumps(pages()), capture_output=True, encoding='utf-8')
-    print(r.stdout, r.stderr[-1500:])
+    from concurrent.futures import ThreadPoolExecutor
+    P = pages()
+    run = lambda n: subprocess.run(['node', 'tests/board_fit.mjs'] + sys.argv[1:], input=json.dumps(dict(list(P.items())[n::4])), capture_output=True, encoding='utf-8')
+    with ThreadPoolExecutor(4) as pool:                        # four at a time
+        R = list(pool.map(run, range(4)))
+    fails = 0
+    for r in R:
+        lines = r.stdout.strip().split('\n')
+        fails += int(lines[-1].split()[-1]) if lines[-1].startswith('FAILS') else 1
+        print('\n'.join(lines[:-1]), r.stderr[-900:])
+    print('FAILS', fails)

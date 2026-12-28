@@ -27,10 +27,10 @@
     items.forEach(function (i) {                                         // a label may stand outside the frame of its arrow
       if (i.t === 'x' && KB.handStrokes) KB.handStrokes(i).s.forEach(function (s) { s.p.forEach(function (q) { var X = Math.min(box[0], q[0]), Y = Math.min(box[1], q[1]); box = [X, Y, Math.max(box[0] + box[2], q[0]) - X, Math.max(box[1] + box[3], q[1]) - Y]; }); });
     });
-    var big = document.createElement('canvas'), S = b.S, pad = 26, x = Math.max(0, box[0] - pad), y = Math.max(0, box[1] - pad), w = Math.min(1000 - x, box[2] + pad * 2), hh = Math.min(530 - y, box[3] + pad * 2), out = document.createElement('canvas'), ink = b.cx.ink;
-    big.width = b.pxW; big.height = b.pxH; b.cx.ink = big.getContext('2d');
-    try { drawEl.call(b, { el: Object.assign({}, el, { live: null, mo: null, items: items.map(function (i) { return Object.assign({}, i, { _r: null }); }) }), sts: null }, 1e6, true); } finally { b.cx.ink = ink; }
-    out.width = Math.max(1, Math.ceil(w * S)); out.height = Math.max(1, Math.ceil(hh * S)); out.getContext('2d').drawImage(big, -Math.round(x * S), -Math.round(y * S)); return { c: out, x: Math.round(x * S) / S, y: Math.round(y * S) / S, S: S };
+    var big = document.createElement('canvas'), S = b.S, pad = 26, x = Math.max(0, box[0] - pad), y = Math.max(0, box[1] - pad), w = Math.min(1000 - x, box[2] + pad * 2), hh = Math.min(KB.SHEET - y, box[3] + pad * 2), ink = b.cx.ink;
+    x = Math.round(x * S) / S; y = Math.round(y * S) / S; big.width = Math.max(1, Math.ceil(w * S)); big.height = Math.max(1, Math.ceil(hh * S)); b.cx.ink = big.getContext('2d'); b.off = [x, y];
+    try { drawEl.call(b, { el: Object.assign({}, el, { live: null, mo: null, items: items.map(function (i) { return Object.assign({}, i, { _r: null }); }) }), sts: null }, 1e6, true); } finally { b.cx.ink = ink; b.off = null; }
+    return { c: big, x: x, y: y, S: S };
   }
   function put(c, s, dx, dy) { c.drawImage(s.c, s.x + dx, s.y + dy, s.c.width / s.S, s.c.height / s.S); }
   function walker(i) { return i.t === 'g' && i.plan && STEP.test(i.plan.key); }
@@ -89,5 +89,5 @@
   var startScene = P.startScene; P.startScene = function () { this.animDirty = true; startScene.call(this); };
   // jumping ahead (a lesson that was cut off, the finished page): what moved has arrived
   var completeScene = P.completeScene;
-  P.completeScene = function () { var r = completeScene.apply(this, arguments), self = this, m = this.model, k = this.sceneIdx, i0 = k; if (!m) return r; while (i0 > 0 && !m.scenes[i0].fresh) i0--; for (var i = i0; i <= k; i++) m.scenes[i].acts.forEach(function (a) { if (a.type === 'motion' && !a.seen) { a.seen = 1; self.setOff(a, true); } }); if (global.performance) this.drawAnims(); return r; };
+  P.completeScene = function () { var r = completeScene.apply(this, arguments), self = this, m = this.model, k = this.sceneIdx; if (!m || !m.scenes[k]) return r; for (var i = 0; i <= k; i++) if (m.scenes[i].sheet === m.scenes[k].sheet) m.scenes[i].acts.forEach(function (a) { if (a.type === 'motion' && !a.seen) { a.seen = 1; self.setOff(a, true); } }); if (global.performance) this.drawAnims(); return r; };
 })(window);

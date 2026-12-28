@@ -26,7 +26,7 @@ const w = { FREE: cfg, getComputedStyle: () => ({ getPropertyValue: () => "" }),
   fetch: (u, o = {}) => u.startsWith('/api/free/voice/') ? sleep(300).then(() => ({ ok: true, blob: async () => ({ u: 'voice:' + u.split('/').pop() }) })) : go(u, o) };
 w.window = w.self = w.globalThis = w; vm.createContext(w);
 els.model = el(); els.model.value = cfg.model;
-for (const f of ['board_core', 'board_math', 'board_art', 'board_model', 'board', 'board_pics', 'board_people', 'board_things', 'board_studio', 'board_sketch', 'board_hand', 'board_space', 'board_motion', 'voice_map', 'free_class']) vm.runInContext(fs.readFileSync(new URL(f + '.js', root), 'utf8'), w, { filename: f + '.js' });
+for (const f of ['board_core', 'board_math', 'board_art', 'board_model', 'board', 'board_pics', 'board_people', 'board_things', 'board_studio', 'board_sketch', 'board_hand', 'board_space', 'board_motion', 'board_chalk', 'board_view', 'voice_map', 'free_class']) vm.runInContext(fs.readFileSync(new URL(f + '.js', root), 'utf8'), w, { filename: f + '.js' });
 const ask = q => { els.q.value = q; els.form.onsubmit({ preventDefault() {} }); };
 els.q ||= el(); els.form ||= el();
 

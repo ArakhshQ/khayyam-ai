@@ -68,17 +68,17 @@ def push(who='girl', *a):
     H, bw, bh, D = 132, 96, 84, 104
     move = [['g', who + '_push_right', 0, 0, H, 'r'], _p([[2, 0], [2, -bh], [2 + bw, -bh], [2 + bw, 0], [2, 0]], YEL), _p([[2, -bh], [18, -bh - 13], [18 + bw, -bh - 13], [2 + bw, -bh]], YEL), _p([[18 + bw, -bh - 13], [18 + bw, -13], [2 + bw, 0]], YEL)]
     if 'm' in o:
-        move.append(_t(2 + bw / 2, -bh / 2, o['m'], 'white', 22))
+        move.append(_t(2 + bw / 2, -bh / 2, o['m'], BLUE, 22))
     x = bw + 24
     if 'F' in o:
-        move += [_a(x, -46, x + 58, -46, GREEN, 3), _t(x + 30, -65, 'F = ' + o['F'], GREEN, 20)]
+        move += [_a(x, -46, x + 58, -46, RED, 3), _t(x + 30, -65, 'F = ' + o['F'], RED, 20)]
     y = -bh - 34
-    for k, c in (('a', 'pink'), ('v', BLUE)):
+    for k, c in (('a', GREEN), ('v', YEL)):
         if k in o:
             move += [_a(24, y, 100, y, c), _t(62, y - 17, '%s = %s' % (k, o[k]), c, 20)]
             y -= 46
     if 'f' in o:
-        move += [_a(70, 24, 8, 24, RED, 3), _t(108, 27, 'f = ' + o['f'], RED, 19)]
+        move += [_a(70, 24, 8, 24, 'orange', 3), _t(108, 27, 'f = ' + o['f'], 'orange', 19)]
     r = _wrap(_ground(-104, x + 62 + D), move=move, dx=D, dur=4.5)
     return r
 
@@ -89,13 +89,13 @@ def pull(who='man', *a):
     H, D, L = 132, -100, 62
     move = [['g', who + '_pull_right', 0, 0, H, 'r'], _p([[0, -84], [L, -46]], 'white'), _p([[L, 0], [L, -76], [L + 92, -76], [L + 92, 0], [L, 0]], YEL)]
     if 'm' in o:
-        move.append(_t(L + 46, -38, o['m'], 'white', 22))
+        move.append(_t(L + 46, -38, o['m'], BLUE, 22))
     if 'F' in o:
-        move += [_a(L + 50, -98, L - 18, -98, GREEN, 3), _t(L + 22, -117, 'F = ' + o['F'], GREEN, 20)]
+        move += [_a(L + 50, -98, L - 18, -98, RED, 3), _t(L + 22, -117, 'F = ' + o['F'], RED, 20)]
     if 'a' in o:
-        move += [_a(L + 60, -146, L - 8, -146, 'pink'), _t(L + 26, -164, 'a = ' + o['a'], 'pink', 20)]
+        move += [_a(L + 60, -146, L - 8, -146, GREEN), _t(L + 26, -164, 'a = ' + o['a'], GREEN, 20)]
     if 'f' in o:
-        move += [_a(L + 30, 24, L + 92, 24, RED, 3), _t(L + 124, 27, 'f = ' + o['f'], RED, 19)]
+        move += [_a(L + 30, 24, L + 92, 24, 'orange', 3), _t(L + 124, 27, 'f = ' + o['f'], 'orange', 19)]
     return _wrap(_ground(-204, L + 100), move=move, dx=D, dur=4.5)
 
 
@@ -112,17 +112,17 @@ def ride(art='car', *a):
     name = art + ('_flip' if (art in LEFT) != (d < 0) else '')
     H, D, W = 84, 100 * d, 66
     move, y = [['g', name, 0, 0, H, '']], -H - 22
-    for k, c in (('v', BLUE), ('a', 'pink')):
+    for k, c in (('v', YEL), ('a', GREEN)):
         if k in o:
             move += [_a(-34 * d, y, 40 * d, y, c), _t(0, y - 17, '%s = %s' % (k, o[k]), c, 20)]
             y -= 46
     if 'F' in o:
         q = W + 14 + (12 if art in WIDE else 0)
-        move += [_a(q * d, -36, (q + 52) * d, -36, GREEN, 3), _t((q + 8 + len('F = ' + o['F']) * 5.4) * d, -58, 'F = ' + o['F'], GREEN, 20)]
+        move += [_a(q * d, -36, (q + 52) * d, -36, RED, 3), _t((q + 8 + len('F = ' + o['F']) * 5.4) * d, -58, 'F = ' + o['F'], RED, 20)]
     if 'm' in o:
-        move.append(_t(0, 26, 'm = ' + o['m'], 'white', 20))
+        move.append(_t(0, 26, 'm = ' + o['m'], BLUE, 20))
     if 'f' in o:
-        move += [_a((-W - 14) * d, -14, (-W - 62) * d, -14, RED, 3), _t((-W - 40) * d, -33, 'f = ' + o['f'], RED, 19)]
+        move += [_a((-W - 14) * d, -14, (-W - 62) * d, -14, 'orange', 3), _t((-W - 40) * d, -33, 'f = ' + o['f'], 'orange', 19)]
     lo, hi = sorted((-90 * d, (90 + (60 if 'F' in o else 0)) * d + D))
     return _wrap(_ground(lo, hi), move=move, dx=D, dur=3.6)
 

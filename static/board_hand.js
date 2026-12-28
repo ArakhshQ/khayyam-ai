@@ -108,10 +108,10 @@
       r.t.split(/( )/).reduce(function (all, t) { if (r.math) { if (!all.length) all.push(r.t.replace(/[\u200e\u200f]/g, '')); } else if (t) all.push(t); return all; }, []).forEach(function (t) {
         if (t === ' ') { x += GAP; return; }
         if (r.math) { var m = latin(t); parts.push({ x: x, w: m.w, st: m.strokes, ltr: true }); x += m.w; return; }
-        t.replace(/[\u200e\u200f]/g, '').split(/([0-9۰-۹⁰¹²³⁴-⁹⁺⁻₀-₉٫.,:!+=×÷<>≈←→↔%٪\/A-Za-z-]+)/).reduce(function (o, q) { var m = /^(.*[^.:!])([.:!]+)$/.exec(q || ''); if (m && !A[q[0]]) o.push(m[1], m[2]); else o.push(q); return o; }, []).forEach(function (q) { if (!q) return; if (A[q[0]] || F[q[0]] || q[0] === '\u200c') { var g = word(q); parts.push({ x: x, w: g.w, st: g.strokes }); x += g.w; } else { var n = latin(q); parts.push({ x: x, w: n.w, st: n.strokes, ltr: true }); x += n.w; } });
+        t.replace(/[\u200e\u200f]/g, '').split(/([0-9۰-۹⁰¹²³⁴-⁹⁺⁻₀-₉٫.,:!+=×÷<>≈←→↔%٪\/A-Za-z-]+)/).reduce(function (o, q) { var m = /^(.*[^.:!])([.:!]+)$/.exec(q || ''); if (m && !A[q[0]]) o.push(m[1], m[2]); else o.push(q); return o; }, []).forEach(function (q) { if (!q) return; if (A[q[0]] || F[q[0]] || q[0] === '\u200c') { var g = word(q); parts.push({ x: x, w: g.w, st: g.strokes, word: q.replace(/[\u064b-\u0655]/g, '') }); x += g.w; } else { var n = latin(q); parts.push({ x: x, w: n.w, st: n.strokes, ltr: true }); x += n.w; } });
       });
     });
-    var out = []; parts.forEach(function (p) { p.st.forEach(function (st) { out.push(st.map(function (r) { return r.map(function (q) { return [p.ltr ? x - p.x - p.w + q[0] : x - p.x - q[0], q[1]]; }); })); }); }); return { w: x, strokes: out };
+    var out = []; parts.forEach(function (p) { p.st.forEach(function (st) { var o = out[out.push(st.map(function (r) { return r.map(function (q) { return [p.ltr ? x - p.x - p.w + q[0] : x - p.x - q[0], q[1]]; }); })) - 1]; o.word = p.word; }); }); return { w: x, strokes: out };
   }
   var RT = 1.0, LT = .86, widths = {};
   KB.handWidth = function (s, size) { s = String(s); var r = KB.RTL_RE.test(s), k = (r ? 1 : 0) + s; if (widths[k] == null) widths[k] = lay(s, r).w; return widths[k] * size * (r ? RT : LT) / 100; };
@@ -127,13 +127,14 @@
     l.strokes.forEach(function (st) {
       var tilt = (r() - .5) * .03, big = 1 + (r() - .5) * .05, c = st[0][0], pts = [];
       st.forEach(function (run) { var q = run.map(function (p, i) { var e = i === 0 || i === run.length - 1 ? .5 : 1, X = c[0] + (p[0] - c[0]) * big + (r() - .5) * 2 * j * e, Y = (p[1] + (p[0] - c[0]) * tilt) * big + (r() - .5) * 2 * j * e; return [x + (X + Y * lean) * k, base - (Y + up(X / 190) * 3.5) * k]; }); if (pts.length) q[0] = pts[pts.length - 1]; curve(q).forEach(function (p, i) { if (i || !pts.length) pts.push(p); }); });
-      if (pts.length === 1) pts.push([pts[0][0] + .6, pts[0][1] + .6]); pts.rtl = rtl; pts.size = size; out.push(pts);
+      if (pts.length === 1) pts.push([pts[0][0] + .6, pts[0][1] + .6]); pts.rtl = rtl; pts.size = size; pts.word = st.word; out.push(pts);
     });
   }
   function strokesOf(it) {
     if (it._h) return it._h; var S = [], seed = KB.hash((it.lines ? it.lines[0].s : 'm') + Math.round(it.size) + Math.round(it.lines ? it.lines[0].y : it.x)), w = Math.max(2.3, it.size * (it.weight >= 800 ? .082 : .064));
     if (it.mode === 'text') it.lines.forEach(function (l, i) { if (l.s) ink(l.s, l.rtl, l.x, l.y + it.lh * .66, it.size, seed + i * 7, S); });
     else it.lay.ops.forEach(function (o, i) { if (o.k === 't') { var s0 = S.length; ink(o.s, false, it.x + o.x, it.y + o.y, o.size, seed + i * 7, S); if (it.tint && it.tint[o.s]) for (; s0 < S.length; s0++) S[s0].col = it.tint[o.s]; } else { var q = o.pts.map(function (p) { return [it.x + p[0], it.y + p[1]]; }); q.rule = true; q.size = it.size; S.push(q); } });
+    if (it.words) S.forEach(function (p) { var w = p.word && p.word.replace(/[؟?!.،:«»()]/g, ''), c = w && KB.own(it.words, w) && it.words[w]; if (c) p.col = KB.color(c); });
     if (it.rot && it.rot[0]) { var rc = Math.cos(it.rot[0]), rs = Math.sin(it.rot[0]), rx = it.rot[1], ry = it.rot[2]; S = S.map(function (p) { var o = p.map(function (q) { return [rx + (q[0] - rx) * rc - (q[1] - ry) * rs, ry + (q[0] - rx) * rs + (q[1] - ry) * rc]; }); o.rtl = p.rtl; o.size = p.size; o.rule = p.rule; o.col = p.col; return o; }); }
     var at = 0, last = null, H = [];
     S.forEach(function (p) { if (last) at += Math.min(it.size * .5, Math.hypot(p[0][0] - last[0], p[0][1] - last[1]) * .35); var from = at; for (var i = 1; i < p.length; i++) at += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); H.push({ p: p, from: from, to: at }); last = p[p.length - 1]; });
@@ -160,13 +161,13 @@
   var B = KB.Board.prototype;
   // the ink appears exactly where the pen is
   B.revealSprite = function (ctx, it, st, p) {
-    var h = strokesOf(it), L = p * h.len, S = this.S, pen = null; ctx.save(); ctx.setTransform(S, 0, 0, S, 0, 0); ctx.lineCap = ctx.lineJoin = 'round'; ctx.strokeStyle = it.color; ctx.globalAlpha = 1; ctx.lineWidth = h.w;
+    var h = strokesOf(it), L = p * h.len, S = this.S, pen = null; ctx.save(); this.setLogical(ctx); ctx.lineCap = ctx.lineJoin = 'round'; ctx.strokeStyle = it.color; ctx.globalAlpha = 1; ctx.lineWidth = h.w;
     if (!st.h) st.h = { i: 0, d: 0 };
     while (st.h.i < h.s.length) {
-      var q = h.s[st.h.i]; if (q.from > L && p < 1) { var a = st.h.i ? h.s[st.h.i - 1].p : q.p, u = a[a.length - 1], v = q.p[0], f0 = st.h.i ? h.s[st.h.i - 1].to : 0, f = KB.clamp((L - f0) / Math.max(.01, q.from - f0), 0, 1); pen = [u[0] + (v[0] - u[0]) * f, u[1] + (v[1] - u[1]) * f]; pen.up = Math.sin(f * Math.PI) * .7; break; }
+      var q = h.s[st.h.i]; if (q.from > L && p < 1) { var a = st.h.i ? h.s[st.h.i - 1].p : q.p, u = a[a.length - 1], v = q.p[0], f0 = st.h.i ? h.s[st.h.i - 1].to : 0, f = KB.clamp((L - f0) / Math.max(.01, q.from - f0), 0, 1); pen = [u[0] + (v[0] - u[0]) * f, u[1] + (v[1] - u[1]) * f]; pen.up = Math.sin(f * Math.PI) * .7; pen.col = q.p.col || it.color; break; }
       var pl = q.b || (q.b = brush(q, it.weight >= 800)), to = p >= 1 ? pl.len : Math.min(pl.len, L - q.from), end = Math.min(pl.pts.length - 1, Math.floor(to / pl.step + 1e-6));
       for (var i = Math.max(1, st.h.d); i <= end; i++) { ctx.strokeStyle = q.p.col || it.color; ctx.lineWidth = pl.w[i]; ctx.beginPath(); ctx.moveTo(pl.pts[i - 1][0], pl.pts[i - 1][1]); ctx.lineTo(pl.pts[i][0], pl.pts[i][1]); ctx.stroke(); }
-      st.h.d = Math.max(1, end + 1); pen = pl.pts[Math.max(0, end)];
+      st.h.d = Math.max(1, end + 1); var at_ = pl.pts[Math.max(0, end)]; pen = [at_[0], at_[1]]; pen.n = st.h.i; pen.col = q.p.col || it.color;
       if (to < pl.len) break; st.h.i++; st.h.d = 0;
     }
     ctx.restore(); return p < 1 ? pen : null;

@@ -14,16 +14,16 @@
      are gone over once more, not quite in the same place. The whole thing is slightly out of true. Only the side away from the light is shaded,
      with short strokes that start at the edge and thin out inwards; the light side stays empty board. */
   function sketch(plan) {
-    var out = [], rnd = KB.rng(KB.hash(plan.key) + 11), big = KB.clamp(plan.w / 150, .6, 1.35), len = 0, z = Math.max(plan.w, plan.h);
+    var strokeN = 0, out = [], rnd = KB.rng(KB.hash(plan.key) + 11), big = KB.clamp(plan.w / 150, .6, 1.35), len = 0, z = Math.max(plan.w, plan.h);
     var n1 = KB.noise(plan.key.length * 77 + 5), n2 = KB.noise(plan.key.length * 131 + 9), am = z * .014;
     var warp = function (q) { return [q[0] + n1(q[1] / z * 2.2 + 3) * am + n2(q[0] / z * 3 + 1) * am * .5, q[1] + n2(q[0] / z * 2.2 + 7) * am + n1(q[1] / z * 3 + 5) * am * .5]; };
     // one stroke of the pencil; press: how hard. It is thin where it starts, full in the middle, and runs out at the end
     function stroke(pts, col, w, press, raw) {
-      var pl = KB.poly(KB.resample(raw ? pts : pts.map(warp), 5)), L = pl.len, i; if (L < 2) return;
+      var pl = KB.poly(KB.resample(raw ? pts : pts.map(warp), 5)), L = pl.len, i; if (L < 2) return; strokeN++;
       var nz = KB.noise((rnd() * 1e6) | 0), nx = KB.noise((rnd() * 1e6) | 0), P = pl.pts, sway = Math.min(1.6, L * .018) * big, last = null;
       for (i = 0; i < P.length; i++) {
         var u = pl.cum[i] / L, a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)], d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, o = nx(pl.cum[i] / 45) * sway, q = [P[i][0] - (b[1] - a[1]) / d * o, P[i][1] + (b[0] - a[0]) / d * o];
-        if (last) { len += Math.hypot(q[0] - last[0], q[1] - last[1]); var f = Math.min(1, .35 + u * 5, .22 + (1 - u) * 3.2) * (.8 + .35 * nz(pl.cum[i] / 22)); out.push({ p: [last, q], c: col, w: Math.max(.55, w * f), a: KB.clamp(press * (.75 + .4 * f), .2, 1), at: len }); }
+        if (last) { len += Math.hypot(q[0] - last[0], q[1] - last[1]); var f = Math.min(1, .35 + u * 5, .22 + (1 - u) * 3.2) * (.8 + .35 * nz(pl.cum[i] / 22)); out.push({ p: [last, q], c: col, w: Math.max(.55, w * f), a: KB.clamp(press * (.75 + .4 * f), .2, 1), at: len, n: strokeN }); }
         last = q;
       }
     }
@@ -96,7 +96,7 @@
       ctx.globalCompositeOperation = s.rub ? 'destination-out' : 'source-over'; ctx.globalAlpha = s.a; ctx.lineWidth = s.w; ctx.strokeStyle = s.rub || !pat ? s.c : pat(ctx, s.c);
       ctx.beginPath(); ctx.moveTo(s.p[0][0], s.p[0][1]); for (var k = 1; k < s.p.length; k++) ctx.lineTo(s.p[k][0], s.p[k][1]); ctx.stroke();
     }
-    ctx.restore(); return { i: i, pen: s && s.p ? s.p[s.p.length - 1] : null };
+    var pen = s && s.p ? s.p[s.p.length - 1].slice(0, 2) : null; if (pen) { pen.col = s.c; pen.n = s.n; } ctx.restore(); return { i: i, pen: pen };
   };
   var tiles = {};
   KB.drawArt = function (ctx, plan, p, pat) {
@@ -115,23 +115,5 @@
     }
     for (i = 0; i < N * N; i++) { var h = tooth[i], al = fine ? (h > .4 ? 1 : h > .3 ? .86 : .5) : h > .43 ? 1 : h > .33 ? .78 : .36; d[i * 4] = q[0]; d[i * 4 + 1] = q[1]; d[i * 4 + 2] = q[2]; d[i * 4 + 3] = 255 * al; }
     x.putImageData(im, 0, 0); return c;
-  };
-
-  /* the pencil in the hand, in the colour it writes with */
-  if (KB.Board) KB.Board.prototype.drawMarker = function (c, dt) {
-    var t = this.playing ? this.pen : null, h = this.hand;
-    if (t) {
-      if (!h) h = this.hand = { x: t[0] + 90, y: t[1] + 90, up: 1, a: 0, rest: 0, col: this.penCol };
-      var dx = t[0] - h.x, dy = t[1] - h.y, far = Math.hypot(dx, dy), q = far < 26 ? 1 : Math.min(1, dt * 13);
-      h.x += dx * q; h.y += dy * q; h.up += (Math.max(t.up || 0, KB.clamp((far - 20) / 90, 0, 1)) - h.up) * Math.min(1, dt * 22); h.a = Math.min(1, h.a + dt * 6); h.rest = 0; h.col = this.penCol || h.col;
-    } else if (h) { h.rest += dt; h.up += (1 - h.up) * Math.min(1, dt * 8); if (h.rest > .7) h.a -= dt * 3; if (h.a <= 0) { this.hand = null; return false; } }
-    if (!h) return false;
-    var up = h.up * 13, col = h.col || '#f6f3e6';
-    c.save(); c.globalAlpha = h.a; c.save(); c.translate(h.x + 6 + up, h.y + 6 + up); c.rotate(-.75); c.scale(.7, .7); c.fillStyle = 'rgba(0,0,0,.2)'; c.beginPath(); c.ellipse(0, 60, 7, 58, 0, 0, TAU); c.fill(); c.restore();
-    c.translate(h.x, h.y - up); c.rotate(-.65); c.scale(.7, .7);
-    c.fillStyle = col; c.beginPath(); c.moveTo(0, 0); c.lineTo(3, 9); c.lineTo(-3, 9); c.closePath(); c.fill();
-    c.fillStyle = '#e8c08a'; c.beginPath(); c.moveTo(-3, 9); c.lineTo(3, 9); c.lineTo(7, 24); c.quadraticCurveTo(3.500, 21, 0, 24); c.quadraticCurveTo(-3.500, 21, -7, 24); c.closePath(); c.fill();
-    [[-7, 4.4, .72], [-2.600, 5.2, 1], [2.600, 4.4, .84]].forEach(function (s) { c.fillStyle = col; c.globalAlpha = h.a; c.fillRect(s[0], 23, s[1], 92); c.fillStyle = 'rgba(0,0,0,' + (1 - s[2]) + ')'; c.fillRect(s[0], 23, s[1], 92); });
-    c.fillStyle = '#cfd6da'; c.fillRect(-7, 115, 14, 9); c.fillStyle = '#ef9aa8'; c.beginPath(); c.moveTo(-7, 124); c.lineTo(7, 124); c.lineTo(6, 134); c.quadraticCurveTo(0, 138, -6, 134); c.closePath(); c.fill(); c.restore(); return true;
   };
 })(window);

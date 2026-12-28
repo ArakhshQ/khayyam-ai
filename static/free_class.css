@@ -26,11 +26,30 @@ body.fc-page .fc { width: auto; max-width: none; padding: 0; }
 .fc-page .pl-stage { height: calc(100svh - 172px); min-height: 300px; overflow: hidden; border-radius: 16px; background: radial-gradient(120% 140% at 30% 0, #1f5644 0, #174536 45%, #103428 100%); }
 .fc-page :not(main) + .fc .pl-stage { height: calc(100svh - 250px); }
 .fc-page .pl-board { display: block; overflow: hidden; cursor: default; }
-.kb-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; transition: transform 1s cubic-bezier(.45, .05, .2, 1); will-change: transform; }
+.kb-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
 .fc-page .kb-wrap { position: absolute; background: none; box-shadow: none; border-radius: 0; }
 .fc-page .kb-wrap canvas { border-radius: 0; }
-.kb-page, .kb-ring { position: absolute; max-width: none; }
-.kb-over { position: absolute; inset: 0; width: 100%; height: 100%; }
+.kb-page, .kb-ring { position: absolute; max-width: none; pointer-events: none; }
+.kb-over { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.fc-page .pl-board { direction: ltr; cursor: crosshair; touch-action: none; user-select: none; -webkit-user-select: none; outline-offset: -4px; }
+.fc-page .kb-wrap canvas { inset: auto; border-radius: 0; }
+.kb-link { position: absolute; overflow: visible; pointer-events: none; }
+.kb-link path { fill: none; stroke-linecap: round; opacity: .85; stroke-dasharray: 1; animation: kb-ring .8s .5s ease-in-out both; }
+.kb-bar { position: absolute; z-index: 3; opacity: .55; transition: opacity .2s; cursor: default; touch-action: none; }
+.kb-bar:hover, .kb-bar:active { opacity: 1; }
+.kb-bar-v { top: 6px; bottom: 18px; right: 2px; width: 14px; }
+.kb-bar-h { left: 6px; right: 18px; bottom: 2px; height: 14px; }
+.kb-bar i { position: absolute; border-radius: 6px; background: rgba(230, 244, 236, .5); }
+.kb-bar-v i { left: 4px; right: 4px; }
+.kb-bar-h i { top: 4px; bottom: 4px; }
+.kb-bar:hover i { background: rgba(230, 244, 236, .8); }
+.kb-back, .fc-chip { position: absolute; z-index: 4; font-family: Vazirmatn, sans-serif; }
+.kb-back { left: 50%; bottom: 24px; transform: translateX(-50%); min-height: 40px; padding: 0 16px; border: 0; border-radius: 20px; background: #e2bd62; color: #1d1a0c; font-size: 15px; font-weight: 700; cursor: pointer; }
+.kb-back[hidden], .fc-chip[hidden] { display: none; }
+.fc-chip { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; max-width: calc(100% - 30px); padding: 7px 10px; border-radius: 14px; background: #0d2a20; color: #fbf7ec; font-size: 15px; box-shadow: 0 8px 24px -8px rgba(0, 0, 0, .7); cursor: default; }
+.fc-chip b { font-weight: 700; padding-inline: 4px; }
+.fc-chip button { min-height: 36px; padding: 0 12px; border: 0; border-radius: 10px; background: #e2bd62; color: #1d1a0c; font: inherit; font-weight: 700; cursor: pointer; }
+.fc-chip .x { background: none; color: #fbf7ec; padding: 0 8px; }
 .kb-ring { overflow: visible; pointer-events: none; }
 .kb-ring path { fill: none; stroke-width: 9; stroke-linecap: round; stroke-dasharray: 1; }
 .kb-ring.grow path { animation: kb-ring .9s ease-in-out both; }
@@ -39,4 +58,4 @@ body.fc-page .fc { width: auto; max-width: none; padding: 0; }
 .fc-page .fc-bar { max-width: 1100px; margin-inline: auto; }
 .fc-page .fc-info, .fc-page .fc-note { color: #bcd8cc; max-width: 1100px; margin-inline: auto; padding-inline: 12px; }
 @media (max-width: 620px) { .fc-page .pl-stage { height: calc(100svh - 270px); } }
-@media (prefers-reduced-motion: reduce) { .kb-world { transition: none; } .kb-ring.grow path { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .kb-ring.grow path, .kb-link path { animation: none; } }

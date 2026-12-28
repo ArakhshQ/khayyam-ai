@@ -119,7 +119,7 @@
     }
     return this.grains[key];
   };
-  P.setLogical = function (ctx) { ctx.setTransform(this.S, 0, 0, this.S, 0, 0); };
+  P.setLogical = function (ctx) { var o = this.off; ctx.setTransform(this.S, 0, 0, this.S, o ? -o[0] * this.S : 0, o ? -o[1] * this.S : 0); };
 
   // draw vertices i0..i1 of polyline `it.pl`
   P.strokeSeg = function (ctx, it, i0, i1, startCap, endCap) {
@@ -434,10 +434,11 @@
   };
   P.drawFx = function (dt) {
     var c = this.cx.fx, S = this.S, any = false;
-    c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, this.pxW, this.pxH);
-    c.setTransform(S, 0, 0, S, 0, 0);
+    var top = -(this.fxTop || 0) * S;                                  // on a high sheet this layer covers only what is on the screen
+    c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, c.canvas.width, c.canvas.height);
+    c.setTransform(S, 0, 0, S, 0, top);
     this.wets.forEach(function (o) { c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(o.c, o.x, o.y); any = true; });
-    c.setTransform(S, 0, 0, S, 0, 0);
+    c.setTransform(S, 0, 0, S, 0, top);
     if (this.drawMarker(c, dt)) any = true;
     var live = [];
     for (var i = 0; i < this.particles.length; i++) {
@@ -455,9 +456,9 @@
     }
     this.fxs = fl;
     var pm = false;
-    if (this.ptr) { c.setTransform(S, 0, 0, S, 0, 0); pm = this.drawPointer(c); if (pm) any = true; }
+    if (this.ptr) { c.setTransform(S, 0, 0, S, 0, top); pm = this.drawPointer(c); if (pm) any = true; }
     this.fxBusy = any;
-    if (!any && !this.ptr) { c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, this.pxW, this.pxH); }
+    if (!any && !this.ptr) { c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, c.canvas.width, c.canvas.height); }
   };
 
   /* ───────── live animations ───────── */
@@ -637,6 +638,7 @@
     this.world = []; this.anims = []; this.fxs = []; this.particles = []; this.pen = null; this.wets = []; this.ghosts = []; if (!this.live) this.ptr = null; this.paintBg();
     var alive = [], liveAnims = [], self = this;
     for (var s = 0; s < i; s++) {
+      if (this.model.scenes[s].sheet !== this.model.scenes[i].sheet) continue;
       if (this.model.scenes[s].fresh) { alive = []; liveAnims = []; }
       this.model.scenes[s].acts.forEach(function (a) {
         if (a.type === 'draw') alive.push(a.el);
@@ -663,6 +665,7 @@
     if (!this.lesson || !this.model) return;
     var old = this.model, self = this, cur = this.lesson.scenes || [];
     from = KB.clamp(from | 0, 0, cur.length);
+    if (KB.SHEET && old.extend && from === cur.length && old.scenes.length === from) { this.lesson.scenes = cur.concat(scenes || []); old.extend(scenes || []); return; }
     this.lesson.scenes = cur.slice(0, from).concat(scenes || []);
     var m = KB.buildModel(this.lesson, this.profile);
     var keep = Math.min(from, old.scenes.length, m.scenes.length);
@@ -825,7 +828,7 @@
         if (r.state === 0 && this.st >= a.start) this.beginAct(a, r);
         if (r.state === 1) {
           var p = KB.clamp((this.st - a.start) / a.dur, 0, 1);
-          if (a.type === 'draw') { var pp = this.drawEl(r.entry, p * a.el.dur, false); if (pp) { pen = pp; this.penCol = a.el.color; } if (p >= 1) { this.finishEl(r.entry); r.state = 2; } }
+          if (a.type === 'draw') { var pp = this.drawEl(r.entry, p * a.el.dur, false); if (pp) { pen = pp; this.penCol = pp.col || a.el.color; this.penFat = !!a.el.fat; } if (p >= 1) { this.finishEl(r.entry); r.state = 2; } }
           else if (a.type === 'erase') { if (p >= 1) { this.finishErase(a, r); r.state = 2; } }
           else { if (a.type === 'hover') { pen = this.hoverAt(a, p) || pen; } if (p >= 1) r.state = 2; }
         }

@@ -47,7 +47,7 @@
 
   function num(v, d, lo, hi) { v = +v; if (!isFinite(v)) v = d; return KB.clamp(v, lo == null ? -1e4 : lo, hi == null ? 1e4 : hi); }
   function str(v, n) { return typeof v === 'string' ? v.slice(0, n || 400) : (v == null ? '' : String(v).slice(0, n || 400)); }
-  function pct(b, P) { return [b[0] * W / 100, b[1] * P.H / 100, b[2] * W / 100, b[3] * P.H / 100]; }
+  function pct(b, P) { return [b[0] * W / 100, b[1] * P.H / 100 + (P.y0 || 0), b[2] * W / 100, b[3] * P.H / 100]; }
 
   /* ───────── text layout ───────── */
   function wrapText(s, size, maxW, fam, weight) {
@@ -66,7 +66,7 @@
 
   /* ───────── builder ───────── */
   KB.buildModel = function (lesson, profile) {
-    var P = profile || { wide: true, H: 580, ts: 1 };
+    var P = Object.assign({ wide: true, H: 580, ts: 1 }, profile);        // P.y0: where the section that is being written begins on its sheet (free class only)
     var Z = Object.assign({}, P.wide ? ZONES.wide : ZONES.tall), Za0 = Z.a.slice();      // zones of this board (the text zone shrinks on a phone while a page is up)
     var digits = lesson.digits === 'en' ? 'en' : 'fa';
     var ids = Object.create(null);      // id -> element
@@ -74,7 +74,7 @@
     var cursors = {};                   // zone -> y used
     var created = [];                   // ids made by the scene being built (dropped if the scene is rebuilt)
     var alive = {}, marksUp = {}, occ = {}, auto_ = !!lesson.auto;   // what is on the board now; picture slots used per zone; automatic layout (live class)
-    var auto = 0;
+    var auto = 0, SH = KB.SHEET ? { k: 0, pos: [[0, 0]], all: {} } : null;
     var model = { W: W, H: P.H, profile: P, scenes: [], ids: ids, warnings: warnings, digits: digits, title: str(lesson.title, 120) };
 
     function newId(a, pre) { var id = str(a.id, 24).replace(/[^\w-]/g, ''); if (!id || ids[id]) do { id = pre + '_' + (++auto); } while (ids[id]); return id; }   // '_': never a name that a lesson gives itself
@@ -90,7 +90,7 @@
     function lp(f, x, y) { return [f.ox + x * f.s, f.oy + y * f.s]; }
 
     function mkEl(a, kind, pre) {
-      var el = { id: newId(a, pre), kind: kind, items: [], dur: 0, bbox: null, color: KB.color(a.color), seed: KB.hash(str(a.id) + kind + (auto + 1)) };
+      var el = { id: newId(a, pre), kind: kind, items: [], dur: 0, bbox: null, color: KB.color(a.color), seed: KB.hash(str(a.id) + kind + (auto + 1)), sheet: SH ? SH.k : 0 };
       ids[el.id] = el; created.push(el.id); return el;
     }
     function addStroke(el, pts, o) {
@@ -141,7 +141,7 @@
       var sz = (typeof a.size === 'number' ? KB.clamp(a.size, 14, 90) : (KB.own(SIZES, a.size) ? SIZES[a.size] : SIZES.m)) * P.ts;
       var fam = a.font === 'display' || a.size === 'xl' ? 'display' : 'body', weight = a.bold || a.size === 'xl' ? 700 : (KB.WEIGHT || 500);
       var rtl = RTL_RE.test(raw), box, zn = KB.own(Z, a.zone) ? a.zone : (Array.isArray(a.box) || Array.isArray(a.at) ? null : 'main');
-      if (Array.isArray(a.at)) { var ax = num(a.at[0], 10, 0, 100) * W / 100, ay = num(a.at[1], 10, 0, 100) * P.H / 100; box = [ax, ay, Math.min(W - ax - 10, W * .5), P.H - ay - 10]; if (rtl && !a.align) { box = [Math.max(10, ax - W * .5), ay, Math.min(ax - 10, W * .5), P.H - ay - 10]; } }
+      if (Array.isArray(a.at)) { var ax = num(a.at[0], 10, 0, 100) * W / 100, ay = num(a.at[1], 10, 0, 100) * P.H / 100 + (P.y0 || 0), ah = P.H + (P.y0 || 0) - ay - 10; box = [ax, ay, Math.min(W - ax - 10, W * .5), ah]; if (rtl && !a.align) { box = [Math.max(10, ax - W * .5), ay, Math.min(ax - 10, W * .5), ah]; } }
       else box = resolveBox(a, 'main');
       var y = box[1];
       if (zn) { y += (cursors[zn] || 0); }
@@ -182,7 +182,7 @@
       function mlay(z) { return KB.mathLayout(src, z, digits, function (s2, z2) { return measure(s2, z2, 'math', 500); }); }
       var lay = mlay(sz);
       var box, zn = KB.own(Z, a.zone) ? a.zone : (Array.isArray(a.box) || Array.isArray(a.at) ? null : 'main');
-      if (Array.isArray(a.at)) { box = [num(a.at[0], 10, 0, 100) * W / 100, num(a.at[1], 10, 0, 100) * P.H / 100, lay.w, lay.asc + lay.desc]; }
+      if (Array.isArray(a.at)) { box = [num(a.at[0], 10, 0, 100) * W / 100, num(a.at[1], 10, 0, 100) * P.H / 100 + (P.y0 || 0), lay.w, lay.asc + lay.desc]; }
       else box = resolveBox(a, 'main');
       var y = box[1] + (zn ? (cursors[zn] || 0) : 0);
       if (!Array.isArray(a.at)) {            // shrink to fit the room that is left in the zone
@@ -419,7 +419,7 @@
         }
         return tg.bbox;
       }
-      if (Array.isArray(a.at)) return [a.at[0] * W / 100 - 30, a.at[1] * P.H / 100 - 30, 60, 60];
+      if (Array.isArray(a.at)) return [a.at[0] * W / 100 - 30, a.at[1] * P.H / 100 - 30 + (P.y0 || 0), 60, 60];
       return null;
     }
     function buildMark(a) {
@@ -427,7 +427,7 @@
       var el = mkEl(a, 'mark', 'k'), sd = el.seed, style = a.style || 'underline', col = KB.color(a.color || 'yellow'), o = { color: col, w: 3.8 };
       var x = tb[0], y = tb[1], w = tb[2], h = tb[3], p = 8;
       if (style === 'box') strokesOf(el, KB.rectLines(x - p, y - p, w + 2 * p, h + 2 * p, sd), o);
-      else if (style === 'circle') strokesOf(el, [KB.ellipse(x + w / 2, y + h / 2, w / 2 + 18, h / 2 + 12, sd, 0, 6.5)], o);
+      else if (style === 'circle') strokesOf(el, [KB.loop ? KB.loop([x, y, w, h], sd) : KB.ellipse(x + w / 2, y + h / 2, w / 2 + 18, h / 2 + 12, sd, 0, 6.5)], o);
       else if (style === 'highlight') {
         var hp = 3, hy = y - hp, hh = h + 2 * hp, hx = x - hp, hw = w + 2 * hp, hk = 0;
         for (var ly = hy + 6; ly < hy + hh - 2; ly += 9, hk++) strokesOf(el, [KB.line(hx + 2, ly, hx + hw - 2, ly + (hk % 2 ? 1.5 : -1.5), sd + hk, .6)], { color: KB.color(a.color || 'yellow'), w: 7, speed: 900 });
@@ -554,7 +554,7 @@
         else if (it.lines) it.lines.forEach(function (l) { see(l.x, l.y); see(l.x + l.w, l.y + it.lh); });
       });
       if (x0 > x1) return;
-      if (x0 >= M && y0 >= M && x1 <= W - M && y1 <= P.H - M) return;
+      if (x0 >= M && y0 >= M && x1 <= W - M && y1 <= (SH ? KB.SHEET : P.H) - M) return; if (SH) { warnings.push('outside the sheet ' + el.id); return; }
       warnings.push('contained ' + el.id);
       var bw = x1 - x0, bh = y1 - y0, sc = Math.min(1, (W - 2 * M) / Math.max(1, bw), (P.H - 2 * M) / Math.max(1, bh));
       var cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, nx0 = cx - bw * sc / 2, ny0 = cy - bh * sc / 2;
@@ -573,8 +573,26 @@
     function speechSecs(s) { return Math.max(1.8, str(s, 1200).length / SPEECH_CPS); }
     var BUILD = { text: buildText, math: buildMath, line: buildShape, arrow: buildShape, rect: buildShape, circle: buildShape, ellipse: buildShape, poly: buildShape, path: buildShape, icon: buildShape,
                   yourturn: buildYourTurn, pie: buildPie, bars: buildBars, numberline: buildNumberline, graph: buildGraph, table: buildTable, dots: buildDots, mark: buildMark, anim: buildAnim, image: buildImage, art: buildArt };
-    var HELP = { mkEl: mkEl, newId: newId, strokesOf: strokesOf, addStroke: addStroke, growBox: growBox, measure: measure, ids: ids, warn: function (m) { warnings.push(m); }, get created() { return created; } };
+    var HELP = { mkEl: mkEl, newId: newId, strokesOf: strokesOf, addStroke: addStroke, growBox: growBox, measure: measure, ids: ids, sheet: function () { return SH ? SH.k : 0; }, warn: function (m) { warnings.push(m); }, get created() { return created; } };
     var scenes = Array.isArray(lesson.scenes) ? lesson.scenes.slice(0, 800) : [];
+    /* The free class has a board without an end on any side. It is made of sheets; each stands at a column and a row (0, 0 is where the class began)
+       and remembers what is on it, so the teacher can always go back. Where a new part begins says what it is:
+         true: the next step, below the last one · 'new': another subject, to the left · 'right': an easier or earlier idea · 'up': the larger picture */
+    function toSheet(k) {
+      if (k === SH.k) return; SH.all[SH.k] = { space: HELP.space, snap: snap() }; var o = SH.all[k]; SH.k = k;
+      if (o) { HELP.space = o.space; restore(o.snap); } else { wipeAll(); HELP.space = null; } P.y0 = (HELP.space && HELP.space.y0) || 0;
+    }
+    function section(dir) {
+      var at = SH.pos[SH.k], end = KB.pageEnd(HELP), d = { 'new': [-1, 0], right: [1, 0], up: [0, -1] }[dir], y = 0;
+      if (end) {
+        if (!d) { if (at[1] < 0) { y = P.y0 >= KB.UPPER / 2 ? 0 : -1; if (y < 0) d = [0, -1]; } else { y = end + 30; if (y + 440 > KB.SHEET) d = [0, 1]; } }      // a sheet above fills from below upwards
+        if (d) {
+          var c = at[0], r = at[1], used = function () { return SH.pos.some(function (p) { return p[0] === c && p[1] === r; }); }; if (d[0]) r = 0; do { c += d[0]; r += d[1]; } while (used());
+          SH.pos.push([c, r]); toSheet(SH.pos.length - 1); y = r < 0 ? KB.UPPER / 2 : 0;
+        }
+      }
+      Object.keys(cursors).forEach(function (k) { delete cursors[k]; }); occ = {}; P.y0 = KB.newSection(HELP, y, SH.pos[SH.k][1] < 0 ? KB.UPPER : KB.SHEET);
+    }
 
     /* ----- automatic layout (live class): text stacks in column "a", pictures go into slots of column "b" ----- */
     var ALIAS = { left: 'b', right: 'a', first: 'a', second: 'b' };
@@ -587,7 +605,7 @@
       var b = pct(Z.b, P), cw = b[2] / GRID.cols, ch = b[3] / GRID.rows, c = k % GRID.cols, r = Math.floor(k / GRID.cols);
       return [b[0] + c * cw, b[1] + r * ch, cw, ch];
     }
-    function toPct(r) { return [r[0] * 100 / W, r[1] * 100 / P.H, r[2] * 100 / W, r[3] * 100 / P.H]; }
+    function toPct(r) { return [r[0] * 100 / W, (r[1] - (P.y0 || 0)) * 100 / P.H, r[2] * 100 / W, r[3] * 100 / P.H]; }
     function freeSlots() { var o = occ.b || {}, out = []; if (o.big) return out; for (var k = 0; k < GRID.cols * GRID.rows; k++) if (!(o.cells && o.cells[k])) out.push(k + 1); return out; }
     // rewrite the placement of one operation for the automatic layout; returns false when the picture column is full
     function place(a, beat) {
@@ -652,6 +670,11 @@
       var before = snap(); S.before = before;
       var ops = (Array.isArray(sc.do) ? sc.do : []).slice(0, 16), full = false;
       var newPage = auto_ && ops.some(function (o) { return o && o.op === 'image' && o.big === true && o.made !== true; });      // the student's page (a made picture is drawn like any big drawing)
+      if (SH) {
+        S.clear = false; if ((sc.page || sc.resume) && SH.home != null) { KB.focusOn(HELP, null); toSheet(SH.home); SH.home = null; S.sheet = SH.k; } if (typeof sc.resume === 'string' && ids[sc.resume]) { toSheet(ids[sc.resume].sheet || 0); S.sheet = SH.k; }
+        if (sc.page || again) section(again ? true : sc.page); S.sheet = SH.k; if (sc.page) S.part = P.y0; if (sc.first) S.first = true;
+        var fid = sc.focus && String(sc.focus).split('~')[0]; if (fid && ids[fid]) { if (SH.home == null) SH.home = SH.k; toSheet(ids[fid].sheet || 0); S.sheet = SH.k; S.focus = KB.focusOn(HELP, sc.focus); } else if (sc.page || sc.resume) KB.focusOn(HELP, null); again = false;
+      }
       if (KB.onErased && (sc.fresh || S.clear || again)) KB.onErased(HELP, 'all');
       if (sc.fresh) { wipeAll(); S.fresh = true; S.wiped = true; }                        // a new page beside the old one: nothing to wipe
       else if (S.clear || again) {
@@ -673,12 +696,13 @@
           if (op === 'label') {
             var fz = (KB.own(SIZES, a.size) ? SIZES[a.size] : SIZES.m) * P.ts, ft = str(a.t, 60), fw = measure(ft, fz, 'body', 500), fr = RTL_RE.test(ft);
             fp[0] = KB.clamp(fp[0], fw / 2 + 12, W - fw / 2 - 12);
-            op = a.op = 'text'; a.size = fz; a.at = [(fp[0] + (fr ? fw / 2 : -fw / 2)) * 100 / W, (fp[1] - fz * .8) * 100 / P.H]; delete a.zone;
-          } else a.box = [fp[0] * 100 / W, fp[1] * 100 / P.H, num(a.fig[2], 30, 2, 100) * fq.s * 100 / W, num(a.fig[3], 30, 2, 100) * fq.s * 100 / P.H];
+            op = a.op = 'text'; a.size = fz; a.at = [(fp[0] + (fr ? fw / 2 : -fw / 2)) * 100 / W, (fp[1] - (P.y0 || 0) - fz * .8) * 100 / P.H]; delete a.zone;
+          } else a.box = [fp[0] * 100 / W, (fp[1] - (P.y0 || 0)) * 100 / P.H, num(a.fig[2], 30, 2, 100) * fq.s * 100 / W, num(a.fig[3], 30, 2, 100) * fq.s * 100 / P.H];
         }
         if (op === 'erase') {
           var ts = a.target === 'all' || !a.target ? 'all' : (a.target === 'marks' ? Object.keys(marksUp) : [].concat(a.target).filter(function (t) { return typeof t === 'string' && ids[t]; }));
-          if (KB.onErased) KB.onErased(HELP, ts);
+          if (SH && ts === 'all') { section(true); S.sheet = SH.k; continue; }      // nothing is wiped: he goes on below
+          if (KB.onErased) KB.onErased(HELP, ts); if (ts !== 'all') ts.forEach(function (t) { ids[t].gone = true; });
           if (ts === 'all') { wipeAll(); S.wiped = true; }
           else ts.forEach(function (t) {
             delete alive[t]; delete marksUp[t];
@@ -721,7 +745,7 @@
         if (res.act) { S.acts.push(res.act); continue; }
         if (KB.onDrawn) KB.onDrawn(HELP, res);
         if (res.anim) {
-          res.anim.zone = zoneName(a) || 'b'; res.anim.slot = beat.slot; res.anim.label = op + ' ' + str(a.kind, 12); alive[res.anim.id] = true;
+          res.anim.sheet = SH ? SH.k : 0; res.anim.zone = zoneName(a) || 'b'; res.anim.slot = beat.slot; res.anim.label = op + ' ' + str(a.kind, 12); alive[res.anim.id] = true;
           S.acts.push({ type: 'anim', anim: res.anim, natural: Math.min(res.anim.dur, 6) });
         } else {
           contain(res.el);
@@ -739,7 +763,7 @@
       return { S: S, full: full };
     }
 
-    scenes.forEach(function (sc, si) {
+    function addScene(sc, si) {
       created = [];
       var r = buildScene(sc, si, false);
       if (r.full) {                                               // too full: restore the board state, wipe it and put the whole beat on a fresh page
@@ -767,7 +791,10 @@
       S.speech = say;
       S.dur = silent ? t + .15 : Math.max(say + .5, t + .5);
       model.scenes.push(S);
-    });
+    }
+    model.sheets = SH ? SH.pos : null; scenes.forEach(addScene);
+    // a class that grows sentence by sentence: only the new one is built, everything before it stays as it is
+    model.extend = function (more) { more.forEach(function (sc) { addScene(sc, model.scenes.length); }); };
 
     // what is on the board after the last scene, and how much room is left (told to the live teacher)
     var za = pct(Z.a, P), lineH = SIZES.s * P.ts * 1.72;

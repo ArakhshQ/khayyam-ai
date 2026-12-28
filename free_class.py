@@ -13,6 +13,7 @@ OFF unless FREE_CLASS=on. It never touches the paid keys of the site: it only re
 Without a Google key it plays a fixed example answer; without an Azure key the page uses a Persian voice of the device, or is silent.
 Classes live in the memory of one server process: good for testing, not yet for several workers.
 """
+import copy
 import hashlib
 import json
 import os
@@ -26,8 +27,10 @@ from flask import Response, abort, jsonify, render_template, request
 from sqlalchemy import text
 
 import board_check as BC
+import board_talk
 import lesson_bank
 import topics.newton
+import topics.newton_about
 import topics.script
 import metering
 
@@ -63,6 +66,26 @@ HOW YOU ANSWER: write BEATS, one JSON object per line and nothing else (no markd
 - In JSON every backslash is doubled: "\\\\frac{1}{2}".
 
 """
+
+
+# added to the question when the student circled something
+POINTED = """THE STUDENT CIRCLED THIS ON THE BOARD: %s. It was drawn when you said: "%s".
+Answer about exactly this, in 1 to 3 beats, right beside it. Never "clear". Instead of other operations use at most one of these per beat, they find their own free place:
+{"op":"note","t":"at most 5 words in Dari"}   {"op":"eq","m":"3 \\\\times 4 = 12"}   {"op":"hover"}  (your chalk goes over the circled thing)
+
+"""
+
+
+def clean_point(p):
+    """What the browser says was circled. Only names, checked again against what is really on the board."""
+    if not isinstance(p, dict) or not isinstance(p.get('id'), str):
+        return None
+    ids = p.get('ids') if isinstance(p.get('ids'), list) else []
+    return {'id': p['id'][:60], 'part': p['part'][:60] if isinstance(p.get('part'), str) else None, 'ids': [i[:60] for i in ids[:5] if isinstance(i, str)]}
+
+
+def drawn_now(beats):
+    return set(board_talk.drawn(beats))
 
 
 def _teaching_ref():
@@ -266,6 +289,7 @@ def register(app, *, db, limiter, login_required, current_user):
     system = PROMPT + _teaching_ref()                      # loaded now, at the start: it took 30 s on the small server when the first question did it
     classes, lock, ready = {}, threading.Lock(), {'table': False}
     bank = lesson_bank.Library(topics.newton, topics.script.Scripts())                 # prepared pieces: they answer first, the live AI only what they do not cover
+    talk = board_talk.Talk(topics.newton_about)                                       # pointing, going back, going on: what happens on the board itself
     voice_dir = os.path.join(app.instance_path, 'free-voice')
 
     def num(name, default):
@@ -299,7 +323,7 @@ def register(app, *, db, limiter, login_required, current_user):
                 classes.pop(uid, None)
                 while len(classes) >= MAX_CLASSES:
                     classes.pop(next(iter(classes)))
-                classes[uid] = {'id': os.urandom(6).hex(), 'beats': [], 'log': [], 'turn': 0, 'bank': {}}
+                classes[uid] = {'id': os.urandom(6).hex(), 'beats': [], 'log': [], 'turn': 0, 'bank': {}, 'talk': {}}
             return classes[uid]
 
     @app.route('/free')
@@ -325,7 +349,27 @@ def register(app, *, db, limiter, login_required, current_user):
         key = env('FREE_GEMINI_KEY')
         t_ask = time.time()
         with lock:
-            ready_made = bank.answer(q, c['bank'])
+            # what the student never heard (they interrupted) was never on the board either: forget it
+            try:
+                shown = max(0, min(len(c['beats']), int(d.get('shown') or 0)))
+            except (TypeError, ValueError):
+                shown = len(c['beats'])
+            rest = c['beats'][shown:]
+            del c['beats'][shown:]
+            c['log'] = [x for x in c['log'] if x[0] == 'q' or x[1] < shown]
+            now = {'beats': c['beats'], 'rest': rest, 'cut': bool(d.get('cut')) and shown > 0, 'point': clean_point(d.get('point'))}
+            tk, open_ = c['talk'], c['bank'].get('check')
+            if (rest or now['cut']) and not tk.get('ready'):       # the lesson that was cut off can be taken up again, with its open question
+                tk['bank'] = copy.deepcopy(c['bank'])
+                if any(b.get('ask') for b in rest):                # its question was not asked yet: what he says now is no answer to it
+                    c['bank']['check'] = c['bank']['offer'] = None
+            ready_made = talk.answer(q, tk, now)
+            if ready_made and ready_made['kind'] == 'resume' and tk.get('bank'):
+                c['bank'].update({k: v for k, v in tk['bank'].items() if k not in ('n', 'turn')})
+            if ready_made is None:
+                ready_made = bank.answer(q, c['bank'])
+            if ready_made is None and not key and now['point']:
+                ready_made = talk.again(tk, now)
         if ready_made is None and not key and c['bank'].get('n'):
             ready_made = bank.unsure(q, c['bank'])
         if ready_made is None and key and not (take('ask-u%s' % uid, '%Y-%m-%d', 1, num('FREE_USER_DAILY_ASKS', 150)) and
@@ -333,13 +377,6 @@ def register(app, *, db, limiter, login_required, current_user):
             return jsonify(error='limit'), 429
         model = d.get('model') if d.get('model') in BRAINS else (env('FREE_BRAIN_MODEL') or BRAINS[0])
         with lock:
-            # what the student never heard (they interrupted) was never on the board either: forget it
-            try:
-                shown = max(0, min(len(c['beats']), int(d.get('shown') or 0)))
-            except (TypeError, ValueError):
-                shown = len(c['beats'])
-            del c['beats'][shown:]
-            c['log'] = [x for x in c['log'] if x[0] == 'q' or x[1] < shown]
             c['turn'] += 1
             turn = c['turn']
             past = '\n'.join(('STUDENT: ' + x[1]) if x[0] == 'q' else ('YOU: ' + c['beats'][x[1]]['say']) for x in c['log'][-40:])
@@ -356,11 +393,12 @@ def register(app, *, db, limiter, login_required, current_user):
                 return Response(''.join(out) + json.dumps({'type': 'done', 'ms': int((time.time() - t_ask) * 1000)}) + '\n',
                                 mimetype='application/x-ndjson', headers={'Cache-Control': 'no-store'})
             c['bank'].update(check=None, options=None, offer=None)   # the live AI takes over: an open question of the prepared piece is closed
+            spot = talk.what(now)                                    # (id, what it says) of the thing the student circled
             on_board = '; '.join(BC.board_digest(c['beats'])) or 'empty'
             if names_on_board(c['beats']):
                 on_board += '. Ids you can circle, underline or point at: ' + ', '.join(names_on_board(c['beats']))
-        prompt = ('CLASS SO FAR:\n%s\n\nON THE BOARD NOW: %s\n\nTHE STUDENT NOW SAYS (speech recognition, may contain small mistakes):\n%s\n\nYour beats:'
-                  % (past or '(just starting)', on_board, q))
+        prompt = ('CLASS SO FAR:\n%s\n\nON THE BOARD NOW: %s\n\n%sTHE STUDENT NOW SAYS (speech recognition, may contain small mistakes):\n%s\n\nYour beats:'
+                  % (past or '(just starting)', on_board, POINTED % (spot[1], spot[2]) if spot else '', q))
 
         def run():
             t0, reader, sent, stream = time.time(), BeatReader(), 0, None
@@ -377,6 +415,9 @@ def register(app, *, db, limiter, login_required, current_user):
                             if c['turn'] != turn or sent >= MAX_BEATS:
                                 return
                             i = len(c['beats'])
+                            if spot:
+                                raw['clear'] = False
+                            beside = board_talk.near_ops(raw, 'f%d_' % i, spot[0] if spot else None, drawn_now(c['beats']))
                             if not raw.get('clear'):
                                 raw = use_real_names(raw, names_on_board(c['beats']))
                             beat, _ids = BC.clean_beat(raw, 'f%d_' % i, BC.live_ids(c['beats']), None, None, BC.live_art_map(c['beats']))
@@ -386,6 +427,9 @@ def register(app, *, db, limiter, login_required, current_user):
                             if wrong:                              # a wrong sum never reaches the board, nor what comes after it
                                 yield line({'type': 'stopped', 'why': 'wrong sum', 'detail': wrong[:3]})
                                 return
+                            beat['do'] += beside
+                            if spot:
+                                beat['focus'] = spot[0]
                             for op in beat['do']:                  # large enough to read on a phone
                                 if op.get('op') == 'text' and op.get('size') in (None, 's', 'm'):
                                     op['size'] = 'l'

@@ -10,7 +10,7 @@
 <main class="lt-wrap lp fc" id="main">
   <section class="player" id="player" aria-label="تختهٔ استاد">
     <div class="pl-stage"><div class="pl-board" id="board"></div></div>
-    <p class="pl-cap" id="cap" aria-live="polite">هر چه می‌خواهید یاد بگیرید، بپرسید. هر وقت خواستید، حرف استاد را قطع کنید.</p>
+    <p class="pl-cap" id="cap" aria-live="polite">هر چه می‌خواهید یاد بگیرید، بپرسید. هر وقت خواستید، حرف استاد را قطع کنید، یا روی تخته دور چیزی خط بکشید و بپرسید.</p>
     <form class="fc-bar" id="form">
       <button type="button" id="mic" class="fc-mic" aria-pressed="false">گپ زدن</button>
       <input id="q" type="text" maxlength="600" autocomplete="off" placeholder="مثلاً: قانون دوم نیوتن چیست؟" aria-label="سؤال شما">
@@ -20,7 +20,7 @@
   </section>
   <div class="fc-info">
     <label>مغز: <select id="model" dir="ltr">{% for m in cfg.models %}<option{% if m == cfg.model %} selected{% endif %}>{{ m }}</option>{% endfor %}</select></label>
-    <label><input type="checkbox" id="snd" checked> صدای قلم</label>
+    <label><input type="checkbox" id="snd" checked> صدای تباشیر</label>
     <span id="mode"></span>
     <span id="times" dir="ltr"></span>
   </div>
@@ -28,7 +28,7 @@
 </main>
 <script>window.FREE = {{ cfg|tojson }};</script>
 <script src="/static/ui.js"></script>
-<script src="/static/board_core.js"></script><script src="/static/board_math.js"></script><script src="/static/board_art.js"></script><script src="/static/board_model.js"></script><script src="/static/board.js"></script><script src="/static/board_pics.js"></script><script src="/static/board_people.js"></script><script src="/static/board_things.js"></script><script src="/static/board_studio.js"></script><script src="/static/board_sketch.js"></script><script src="/static/board_hand.js"></script><script src="/static/board_space.js"></script><script src="/static/board_motion.js"></script><script src="/static/board_sound.js"></script><script src="/static/voice_map.js"></script>
+<script src="/static/board_core.js"></script><script src="/static/board_math.js"></script><script src="/static/board_art.js"></script><script src="/static/board_model.js"></script><script src="/static/board.js"></script><script src="/static/board_pics.js"></script><script src="/static/board_people.js"></script><script src="/static/board_things.js"></script><script src="/static/board_studio.js"></script><script src="/static/board_sketch.js"></script><script src="/static/board_hand.js"></script><script src="/static/board_space.js"></script><script src="/static/board_motion.js"></script><script src="/static/board_chalk.js"></script><script src="/static/board_view.js"></script><script src="/static/voice_map.js"></script>
 <script src="/static/free_class.js"></script>
 </body>
 </html>
