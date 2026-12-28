@@ -11,9 +11,11 @@
     times: '×', div: '÷', cdot: '·', pm: '±', le: '≤', ge: '≥', leq: '≤', geq: '≥', ne: '≠', neq: '≠', approx: '≈',
     pi: 'π', theta: 'θ', alpha: 'α', beta: 'β', gamma: 'γ', delta: 'δ', Delta: 'Δ', lambda: 'λ', mu: 'μ', sigma: 'σ', omega: 'ω', phi: 'φ',
     to: '→', rightarrow: '→', leftarrow: '←', infty: '∞', degree: '°', circ: '°', sum: 'Σ', int: '∫', percent: '٪', '%': '٪', neg: '¬', in: '∈', cup: '∪', cap: '∩',
+    rightleftharpoons: '⇌', leftrightarrow: '↔', oint: '∮', epsilon: 'ε', varepsilon: 'ε', partial: '∂', rho: 'ρ', eta: 'η', tau: 'τ', Omega: 'Ω', Phi: 'Φ', psi: 'ψ', kappa: 'κ', chi: 'χ', Sigma: 'Σ',
+    propto: '∝', perp: '⊥', angle: '∠', uparrow: '↑', downarrow: '↓',
     ',': ' ', ' ': ' ', ';': ' ', quad: ' ', ldots: '…', dots: '…'
   };
-  var BIN = { '=': 1, '+': 1, '−': 1, '-': 1, '×': 1, '÷': 1, '<': 1, '>': 1, '≤': 1, '≥': 1, '≈': 1, '≠': 1, '→': 1, '±': 1, '·': 0 };
+  var BIN = { '=': 1, '+': 1, '−': 1, '-': 1, '×': 1, '÷': 1, '<': 1, '>': 1, '≤': 1, '≥': 1, '≈': 1, '≠': 1, '→': 1, '⇌': 1, '↔': 1, '∝': 1, '±': 1, '·': 0 };
   var FUNCS = { sin: 1, cos: 1, tan: 1, log: 1, ln: 1, cot: 1, sec: 1, lim: 1, min: 1, max: 1, sqrt: 0 };
 
   /* ───────── parse ───────── */
@@ -112,6 +114,18 @@
         return { w: lead + ib.w + sz * .12, asc: top + sz * .08, desc: Math.max(ib.desc, sz * .18), ops: shift(ib, lead, 0).concat([rad]) };
       }
       if (n.k === 'sup' || n.k === 'sub') {
+        var big = n, lim = {};                                           // lim, Σ: what belongs to it stands under and over it; ∫: at its two ends
+        while (big.k === 'sup' || big.k === 'sub') { lim[big.k] = big.e; big = big.b; }
+        if (big.s === 'lim' || big.s === 'Σ' || big.s === '∫' || big.s === '∮') {
+          var S = big.s === 'lim' ? sz : sz * 1.35, B = txt(big.s, S), e = sz * .56, lo = lim.sub && hbox(lim.sub, e), hi = lim.sup && hbox(lim.sup, e), O = [], W, drop = S === sz ? 0 : sz * .1, A = S * .72 - drop, D = drop + sz * .08;
+          if (big.s === '∫' || big.s === '∮') {
+            D += S * .1; W = B.w; O = shift(B, 0, drop); if (hi) { O = O.concat(shift(hi, B.w + sz * .02, -A + e * .35)); W = Math.max(W, B.w + hi.w); A += e * .4; } if (lo) { O = O.concat(shift(lo, B.w * .72, D + e * .1)); W = Math.max(W, B.w * .72 + lo.w); D += e * .4; }
+          } else {
+            W = Math.max(B.w, lo ? lo.w : 0, hi ? hi.w : 0); O = shift(B, (W - B.w) / 2, drop);
+            if (hi) { O = O.concat(shift(hi, (W - hi.w) / 2, -A - e * .2 - hi.desc)); A += e * .2 + hi.desc + hi.asc; } if (lo) { O = O.concat(shift(lo, (W - lo.w) / 2, D + lo.asc)); D += lo.asc + lo.desc; }
+          }
+          return { w: W + sz * .16, asc: A, desc: D, ops: O };
+        }
         var bb = box(n.b, sz), eb = hbox(n.e, sz * .62), up = n.k === 'sup';
         var dy = up ? -(bb.asc * .62) : (sz * .22);
         var ops = bb.ops.concat(shift(eb, bb.w + sz * .03, dy));

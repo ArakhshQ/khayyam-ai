@@ -67,7 +67,7 @@ sentences, one per line, 6 to 9 lines, with drawings in braces
 | `{y:نوشته//English}` | with the English term in small |
 | `{y#s1:نوشته}` | gives it the name s1, to point at later |
 | `{p>s1:نوشته}` | words with an arrow to s1. `{p>:..}` = to the last thing |
-| `{=:F = ma}` `{=g#e1:x = ۴}` `{p>e1:..}` | a formula. Allowed: \\frac{a}{b} \\sqrt{x} x^2 x^{10} x_1 \\times \\div \\cdot \\pm \\le \\ge \\ne \\approx \\pi \\theta \\alpha \\beta \\gamma \\lambda \\mu \\sigma \\omega \\phi \\Delta \\infty \\to \\sum \\int. Nothing else from LaTeX: no \\text, \\left, \\begin, \\overline. Chemical formulas: H_2O, Fe^{۳+} |
+| `{=:F = ma}` `{=g#e1:x = ۴}` `{p>e1:..}` | a formula. Allowed: \\frac{a}{b} \\sqrt{x} x^2 x^{10} x_1 \\times \\div \\cdot \\pm \\le \\ge \\ne \\approx \\pi \\theta \\alpha \\beta \\gamma \\lambda \\mu \\sigma \\omega \\phi \\Delta \\infty \\to \\partial \\rho \\epsilon \\Omega \\Phi \\propto \\perp \\rightleftharpoons \\sin \\cos \\tan \\ln \\log_2, f'(x), \\frac{dy}{dx}, \\lim_{x \\to 2}, \\sum_{n=1}^{\\infty}, \\int_{0}^{2}, \\oint. Nothing else from LaTeX: no \\text, \\left, \\begin, \\overline. Chemical formulas: H_2O, Fe^{۳+} |
 | `{pic apple}` `{pic apple#a}` `{pic apple#a 60}` | a sketch; 60 = smaller (100 = normal). ONLY the names in the list «Pictures» below |
 | `{pic girl_push_right}` | a person: who_pose_side, see «Pictures» |
 | `{pic cow_flip}` `{pic rocket_turn45}` | any picture mirrored, or turned by degrees clockwise |
