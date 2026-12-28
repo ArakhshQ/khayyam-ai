@@ -109,7 +109,7 @@ If you miss a drawing, take the nearest one or a figure, and add a last line `//
 ```
 
 # YOUR TOPICS
-Subject: %(who)s. key | class | name | what must be covered
+Subject: %(who)s. key | class | subject | name | what must be covered
 %(list)s
 
 Now answer only: «آماده». Then I send the first key.
@@ -135,11 +135,9 @@ Now answer only: «آماده». Then I paste the first file.
 '''
 
 model = piece('physics_electricity.txt', 'closed', 'ohm') + '\n\n' + piece('math_equations.txt', 'both')
-NOTE = {'gemini': 'chemistry and biology', 'chatgpt': 'mathematics and physics'}
-for who in ('gemini', 'chatgpt'):
-    mine = [t for t in T if t['who'] == who]
-    s = WRITER % dict(ex=mine[0]['key'], subject='|'.join(sorted({t['subject'] for t in mine})).replace('|', ' or '), pics=PICS, figs=FIGS, things=' '.join('%s=%s' % (k, v.replace(' ', '_')) for k, v in THINGS), who_=WHO, side=SIDE, front=FRONT, model=model, who=NOTE[who],
-                      list='\n'.join('%s | %s | %s | %s' % (t['key'], t['class'], t['name'], t['what must be covered']) for t in mine))
-    open('WRITER_%s.md' % who, 'w', encoding='utf-8', newline='\n').write(s)
-    print(who, len(mine), 'topics', len(s), 'signs')
+mine = [t for t in T if t['who'] != 'done']
+s = WRITER % dict(ex='pyth', subject='math or physics or chemistry or biology or geology', pics=PICS, figs=FIGS, things=' '.join('%s=%s' % (k, v.replace(' ', '_')) for k, v in THINGS), who_=WHO, side=SIDE, front=FRONT, model=model, who='all sciences, class 7 to 12',
+                  list='\n'.join('%s | %s | %s | %s | %s' % (t['key'], t['class'], t['subject'], t['name'], t['what must be covered']) for t in mine))
+open('WRITER.md', 'w', encoding='utf-8', newline='\n').write(s)
+print(len(mine), 'topics', len(s), 'signs')
 open('CHECKER.md', 'w', encoding='utf-8', newline='\n').write(CHECKER.replace('%%', '%'))
