@@ -258,6 +258,33 @@ def azure_voice(say, key, region, voice):
     return r.content
 
 
+def azure_hear(wav, key, region):
+    """What the student said, as text. Azure's free plan has 5 hours a month; the sound is not kept here."""
+    if not re.fullmatch(r'[a-z0-9]{3,30}', region):
+        raise FreeError('hear', 'FREE_AZURE_SPEECH_REGION must look like eastus')
+    try:
+        r = httpx.post('https://%s.stt.speech.microsoft.com/speech/recognition/conversation/cognitiveservices/v1?language=fa-IR&profanity=masked' % region, content=wav,
+                       headers={'Ocp-Apim-Subscription-Key': key, 'Content-Type': 'audio/wav; codecs=audio/pcm; samplerate=16000', 'Accept': 'application/json'},
+                       timeout=httpx.Timeout(20, connect=8))
+    except httpx.HTTPError as exc:
+        raise FreeError('hear', 'network: %s' % type(exc).__name__) from exc
+    if r.status_code != 200:
+        raise FreeError('hear', 'Azure HTTP %d %s' % (r.status_code, r.text[:200]))
+    try:
+        d = r.json()
+    except ValueError as exc:
+        raise FreeError('hear', 'no JSON') from exc
+    if d.get('RecognitionStatus') == 'Error':
+        raise FreeError('hear', 'Azure could not process it')
+    return str(d.get('DisplayText') or '').strip() if d.get('RecognitionStatus') == 'Success' else ''
+
+
+def wav_seconds(b):
+    """Length of a 16 kHz, 16 bit, one-channel WAV exactly as free_class.js writes it; 0 for anything else."""
+    ok = len(b) > 44 and b[:4] == b'RIFF' and b[8:16] == b'WAVEfmt ' and b[20:24] == b'\x01\x00\x01\x00' and int.from_bytes(b[24:28], 'little') == 16000 and b[34:36] == b'\x10\x00' and b[36:40] == b'data'
+    return (len(b) - 44) / 32000 if ok else 0
+
+
 # ───────── the example answer (no key needed) ─────────
 EXAMPLE = [
     {'say': 'این یک مثلث قایم‌الزاویه است.', 'clear': True,
@@ -445,6 +472,27 @@ def register(app, *, db, limiter, login_required, current_user):
                     stream.close()
 
         return Response(run(), mimetype='application/x-ndjson', headers={'X-Accel-Buffering': 'no', 'Cache-Control': 'no-store'})
+
+    @app.route('/api/free/hear', methods=['POST'])
+    @login_required
+    @limiter.limit('15 per minute')
+    def free_hear():
+        """A spoken question -> its text."""
+        key, region = env('FREE_AZURE_SPEECH_KEY'), env('FREE_AZURE_SPEECH_REGION').lower()
+        if not key or not region:
+            return jsonify(error='off'), 404
+        wav = request.get_data(cache=False)
+        secs = wav_seconds(wav)
+        if not .2 <= secs <= 21:
+            return jsonify(error='sound'), 400
+        n = int(secs) + 1
+        if not (take('hear-u%s' % current_user.id, '%Y-%m-%d', n, num('FREE_USER_DAILY_HEAR', 900)) and take('hear', '%Y-%m', n, num('FREE_MONTHLY_HEAR', 16000))):
+            return jsonify(error='limit'), 429
+        try:
+            return jsonify(text=azure_hear(wav, key, region)[:600])
+        except FreeError as exc:
+            app.logger.warning('free class: %s', exc)
+            return jsonify(error='hear'), 503
 
     @app.route('/api/free/voice/<cls>/<int:i>')
     @login_required

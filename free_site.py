@@ -25,7 +25,7 @@ app = Flask(__name__)
 app.config.update(SECRET_KEY=os.getenv('SECRET_KEY') or secrets.token_hex(32),
                   SQLALCHEMY_DATABASE_URI='sqlite:///' + os.path.join(tempfile.mkdtemp(), 'free.db').replace('\\', '/'),
                   SESSION_COOKIE_SECURE=os.getenv('COOKIE_SECURE', 'true').lower() != 'false', SESSION_COOKIE_SAMESITE='Lax',
-                  PERMANENT_SESSION_LIFETIME=timedelta(days=14), WTF_CSRF_TIME_LIMIT=None, MAX_CONTENT_LENGTH=64 * 1024)
+                  PERMANENT_SESSION_LIFETIME=timedelta(days=14), WTF_CSRF_TIME_LIMIT=None, MAX_CONTENT_LENGTH=1024 * 1024)          # a spoken question of 20 s is 640 KB
 db = SQLAlchemy(app)
 CSRFProtect(app)
 limiter = Limiter(key_func=lambda: session.get('sid') or get_remote_address(), app=app, storage_uri='memory://')

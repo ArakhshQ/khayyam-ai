@@ -157,18 +157,58 @@
   $('snd').onchange = function () { if (pen) pen.on = this.checked; };
   $('stop').onclick = function () { hush(); };
 
-  /* ── speaking (the browser's own recognition, free) ── */
-  var SR = window.SpeechRecognition || window.webkitSpeechRecognition, rec = null;
-  $('mic').hidden = !SR;
-  $('mic').onclick = function () {
-    if (rec) { rec.stop(); return; }
-    if (board) hush();
-    var r = rec = new SR(), heard = ''; r.lang = 'fa-IR'; r.interimResults = true; r.continuous = false;
-    r.onresult = function (e) { heard = [].map.call(e.results, function (x) { return x[0].transcript; }).join(' '); $('q').value = heard; };
-    r.onerror = function (e) { if (e.error !== 'aborted') cap(e.error === 'not-allowed' ? 'اجازهٔ میکروفون داده نشده است. می‌توانید بنویسید.' : 'صدا شنیده نشد. دوباره بگویید یا بنویسید.'); };
-    r.onend = function () { rec = null; $('mic').setAttribute('aria-pressed', 'false'); if (heard.trim()) { $('q').value = ''; ask(heard); } };
-    $('mic').setAttribute('aria-pressed', 'true'); cap('بگویید، می‌شنوم…');
-    try { r.start(); } catch (e) { rec = null; $('mic').setAttribute('aria-pressed', 'false'); }
-  };
+  /* ── speaking ──
+     The page records the question and stops by itself when the student is silent; Azure turns it into text (free plan). Without Azure, or when its
+     free hours are used up, the browser's own recognition is tried: not every browser has it. */
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition, mic = null, azure = F.voice;
+  var AC = window.AudioContext || window.webkitAudioContext, canRecord = !!(AC && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+  $('mic').hidden = !SR && !canRecord;
+  function micUi(on, text) { $('mic').setAttribute('aria-pressed', on ? 'true' : 'false'); $('mic').textContent = text || 'گپ زدن'; }
+  // he holds his breath while the student speaks; when nothing was said he simply goes on
+  function wait() { hold(40000); clearTimeout(T.chip); if (now) clearTimeout(now.guard); audio.pause(); if (synth) synth.pause(); if (board) board.pause(); }
+  function goOn() { holdTill = 0; if (synth) synth.resume(); if (now) { if (now.at != null && board && !now.drawn) board.play(); if (!now.said && audio.src && audio.paused && !audio.ended) { var it = now, p = audio.play(); it.guard = setTimeout(function () { if (now === it && !it.said && audio.onended) audio.onended(); }, 25000); if (p && p.catch) p.catch(function () { if (audio.onended) audio.onended(); }); } } else next(); }
+  function heard(t) { mic = null; micUi(false); t = (t || '').trim(); if (t) { if (synth) synth.resume(); $('q').value = ''; ask(t); } else goOn(); return !!t; }
+  function wav(parts, rate) {                                          // everything recorded -> 16 kHz, 16 bit, one channel
+    var n = parts.reduce(function (a, p) { return a + p.length; }, 0), all = new Float32Array(n), at = 0, k = rate / 16000, m = Math.floor(n / k), v = new DataView(new ArrayBuffer(44 + m * 2)), i;
+    parts.forEach(function (p) { all.set(p, at); at += p.length; }); function str(o, s) { for (var j = 0; j < s.length; j++) v.setUint8(o + j, s.charCodeAt(j)); }
+    str(0, 'RIFF'); v.setUint32(4, 36 + m * 2, true); str(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 16000, true); v.setUint32(28, 32000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, 'data'); v.setUint32(40, m * 2, true);
+    for (i = 0; i < m; i++) { var a = Math.floor(i * k), b = Math.max(a + 1, Math.floor((i + 1) * k)), s = 0; for (var j = a; j < b; j++) s += all[j] || 0; s = Math.max(-1, Math.min(1, s / (b - a))); v.setInt16(44 + i * 2, s * 32767, true); }
+    return new Blob([v], { type: 'audio/wav' });
+  }
+  function record() {
+    var me = mic = { stop: function () { me.off = true; } }; micUi(true, '…'); cap('مرورگر اجازهٔ میکروفون را می‌پرسد. لطفاً «Allow» را بزنید.');
+    navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } }).then(function (st) {
+      if (me.off) { st.getTracks().forEach(function (t) { t.stop(); }); heard(''); return; }
+      var ac = new AC(), src = ac.createMediaStreamSource(st), pr = ac.createScriptProcessor(4096, 1, 1), mute = ac.createGain(), parts = [], t0 = 0, floor = 1, loud = 0, quiet = 0, talked = false, ended = false; mute.gain.value = 0; if (ac.resume) ac.resume();
+      cap('بگویید، می‌شنوم…'); micUi(true, 'تمام شد');
+      function end() {
+        if (ended) return; ended = true; clearTimeout(limit); pr.onaudioprocess = null; src.disconnect(); pr.disconnect(); st.getTracks().forEach(function (t) { t.stop(); }); var rate = ac.sampleRate; ac.close(); $('mic').style.boxShadow = '';
+        if (!parts.length || !talked && !me.off) { heard(''); cap('صدا شنیده نشد. نزدیک‌تر به میکروفون بگویید، یا بنویسید.'); return; }
+        micUi(true, '…'); cap('یک لحظه…'); me.stop = function () {};
+        fetch('/api/free/hear', { method: 'POST', headers: { 'Content-Type': 'audio/wav' }, body: wav(parts, rate) }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { if (!r.ok) throw new Error(d.error || r.status); return d.text; }); })
+          .then(function (t) { if (!heard(t)) cap('نفهمیدم چه گفتید. لطفاً یک بار دیگر بگویید، یا بنویسید.'); })
+          .catch(function (e) { if (window.console) console.warn('hear', e.message); heard(''); if (SR && /off|limit|hear/.test(e.message)) { azure = false; cap('لطفاً یک بار دیگر دکمه را بزنید و بگویید.'); } else cap('صدا به متن تبدیل نشد. لطفاً بنویسید.'); });
+      }
+      var limit = setTimeout(end, 21000); me.stop = function () { me.off = true; end(); };
+      pr.onaudioprocess = function (e) {
+        var d = e.inputBuffer.getChannelData(0), s = 0, i, dt = d.length / ac.sampleRate; for (i = 0; i < d.length; i++) s += d[i] * d[i]; s = Math.sqrt(s / d.length); parts.push(new Float32Array(d)); t0 += dt;
+        floor = Math.min(floor * 1.01 + 1e-6, Math.max(s, .0008)); var on = s > Math.max(.008, floor * 3); loud = on ? loud + dt : loud; quiet = on ? 0 : quiet + dt; if (loud > .25) talked = true;
+        $('mic').style.boxShadow = '0 0 0 ' + Math.min(12, s * 130).toFixed(1) + 'px rgba(226, 189, 98, .45)';      // the button breathes with the voice: it does hear you
+        if (talked && quiet > 1.5 || !talked && t0 > 9 || t0 > 19.8) end();
+      };
+      src.connect(pr); pr.connect(mute); mute.connect(ac.destination);
+    }).catch(function (e) {
+      heard(''); cap(/NotAllowed|Security/.test(e.name) ? 'میکروفون بسته است. روی قفل کنار آدرس سایت بزنید و Microphone را Allow کنید.' : /NotFound|Overconstrained/.test(e.name) ? 'میکروفونی پیدا نشد. می‌توانید بنویسید.' : 'میکروفون باز نشد. شاید برنامهٔ دیگری آن را گرفته است.');
+    });
+  }
+  function browserMic() {
+    var r = mic = new SR(), said = '', live = false, bad = false, tm = setTimeout(function () { if (!live) { bad = true; r.onend = null; try { r.abort(); } catch (e) { void e; } heard(''); cap('این مرورگر صدا را به متن تبدیل نمی‌کند. با Chrome امتحان کنید، یا بنویسید.'); } }, 6000); r.lang = 'fa-IR'; r.interimResults = true; r.continuous = false;
+    r.onaudiostart = function () { live = true; clearTimeout(tm); cap('بگویید، می‌شنوم…'); };
+    r.onresult = function (e) { said = [].map.call(e.results, function (x) { return x[0].transcript; }).join(' '); $('q').value = said; };
+    r.onerror = function (e) { bad = true; said = ''; T.mic = e.error === 'not-allowed' ? 'میکروفون بسته است. روی قفل کنار آدرس سایت بزنید و Microphone را Allow کنید.' : /network|service|language/.test(e.error) ? 'این مرورگر صدا را به متن تبدیل نمی‌کند. با Chrome امتحان کنید، یا بنویسید.' : 'صدا شنیده نشد. دوباره بگویید یا بنویسید.'; };
+    r.onend = function () { clearTimeout(tm); heard(said); if (bad) cap(T.mic); };
+    micUi(true); cap('بگویید، می‌شنوم…'); try { r.start(); } catch (e) { clearTimeout(tm); heard(''); }
+  }
+  $('mic').onclick = function () { if (mic) { mic.stop(); return; } if (pen) pen.start(); wait(); if (canRecord && (azure || !SR)) record(); else browserMic(); };
   if (synth) { synth.onvoiceschanged = pickVoice; } pickVoice();
 })();

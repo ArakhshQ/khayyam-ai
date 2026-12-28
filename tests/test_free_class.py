@@ -46,6 +46,12 @@ F.azure_voice=lambda say,*a: calls.append(say) or b'mp3'
 made=[c.get('/api/free/voice/%s/0'%k) for _ in range(2)]; chk('voice made once, then reused',[r.data for r in made]==[b'mp3']*2 and len(calls)==1,calls)
 chk('no voice for a sentence that does not exist',c.get('/api/free/voice/%s/7'%k).status_code==404)
 ask(k,'چرا؟',shown=1); chk('the brain sees the class so far',all(w in seen['prompt'] for w in ('دو جمع دو؟','چهار می‌شود','چرا؟')),seen['prompt'])
+H=[]; F.azure_hear=lambda w,*a: H.append(len(w)) or 'قانون دوم چیست؟'
+def wav(s,rate=16000): n=int(s*32000); return b'RIFF'+(36+n).to_bytes(4,'little')+b'WAVEfmt '+(16).to_bytes(4,'little')+b'\1\0\1\0'+rate.to_bytes(4,'little')+(32000).to_bytes(4,'little')+b'\2\0\x10\0data'+n.to_bytes(4,'little')+b'\0'*n
+hear=lambda b: c.post('/api/free/hear',data=b,content_type='audio/wav')
+r=hear(wav(2)); chk('a spoken question becomes text',r.status_code==200 and r.json['text']=='قانون دوم چیست؟',r.data)
+chk('too long, too short, not a recording: never sent',[hear(b).status_code for b in (wav(25),wav(.1),b'x'*5000,wav(2,8000))]==[400]*4 and len(H)==1,H)
+os.environ['FREE_MONTHLY_HEAR']='4'; chk('monthly limit for listening',hear(wav(2)).status_code==429 and len(H)==1,H)
 os.environ['FREE_MONTHLY_CHARS']='1'; os.environ['FREE_VOICE']+='x'; chk('monthly voice limit',c.get('/api/free/voice/%s/0'%k).status_code==429 and len(calls)==1)
 os.environ['FREE_USER_DAILY_ASKS']='2'; chk('daily question limit',ask(k)[0]==429)
 def boom(*a):
